@@ -1,0 +1,13 @@
+# Thu muc bat buoc loai theo de bai
+data/
+.venv/
+__pycache__/
+ket_qua/
+
+# Tep tam cua Python, pytest va trinh soan thao
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.vscode/
+.DS_Store
+Thumbs.db
