@@ -1,0 +1,35 @@
+du_an:
+  nhom: "31"
+  thanh_vien: ["25280014", "25280032", "25280038", "25280090"]
+  cau_hoi: "Trong giai doan 2021-2025 tai Vuong quoc Anh, ty le tai nan nghiem trong hoac tu vong (KSI) cua tai xe o to con chenh lech giua ban dem va ban ngay bao nhieu diem phan tram qua nam nhom tuoi, va muc chenh lech nay khac biet ra sao giua cac loai duong?"
+  seed: 2026
+
+duong_dan:
+  collision_csv: "data/raw/collision-last-5-years.csv"
+  vehicle_csv: "data/raw/vehicle-last-5-years.csv"
+  data_guide_xlsx: "data/external/data-guide-2025.xlsx"
+  sheet_ma_tra_cuu: "2024_code_list"
+  thu_muc_interim: "data/interim"
+  thu_muc_processed: "data/processed"
+  thu_muc_ket_qua: "ket_qua"
+  thu_muc_hinh: "ket_qua/hinh"
+  thu_muc_bang: "ket_qua/bang"
+  tep_tom_tat: "ket_qua/tom_tat.json"
+  tep_nhat_ky: "ket_qua/nhat_ky.log"
+
+cot_can_nap:
+  collision: ["collision_index", "collision_year", "date", "time", "longitude", "latitude", "police_force", "collision_severity", "road_type", "speed_limit", "junction_detail", "junction_detail_historic", "light_conditions", "urban_or_rural_area", "local_authority_highway", "local_authority_highway_current"]
+  vehicle: ["collision_index", "vehicle_reference", "vehicle_type", "sex_of_driver", "age_of_driver", "generic_make_model"]
+
+lam_sach:
+  khoa_ghep: "collision_index"
+  ma_khuyet_so: -1
+  ma_o_to_con: 9
+  tuoi_toi_thieu_o_to: 17
+  ma_nghiem_trong_ksi: [1, 2]
+  cot_trung_ngu_nghia: ["date", "time", "longitude", "latitude", "police_force"]
+  moc_nhom_tuoi: [16, 24, 34, 49, 64, 120]
+  nhan_nhom_tuoi: ["17-24", "25-34", "35-49", "50-64", "65+"]
+  anh_xa_anh_sang: {1: "Ban ngay", 4: "Ban dem", 5: "Ban dem", 6: "Ban dem", 7: "Ban dem"}
+  anh_xa_loai_duong: {1: "Vong xuyen", 2: "Duong mot chieu", 3: "Duong doi", 6: "Duong hai chieu don", 7: "Duong dan", 9: "Khong xac dinh"}
+  loai_duong_chinh_heatmap: ["Duong hai chieu don", "Duong doi", "Vong xuyen"]
