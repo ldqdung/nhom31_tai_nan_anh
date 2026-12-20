@@ -6,6 +6,16 @@ from pathlib import Path
 
 import pandas as pd
 
+# Luoc do 6 cot sach dau ra dung chung cho lam_sach, phan_tich, bieu_do va test
+COT_DAU_RA: tuple[str, ...] = (
+    "ngay_tai_nan",
+    "gio_tai_nan",
+    "thoi_diem",
+    "loai_duong",
+    "nhom_tuoi",
+    "la_ksi",
+)
+
 
 class LoiDuAnError(Exception):
     """Ngoai le chung cho cac loi cau hinh, du lieu va quy trinh xu ly."""
