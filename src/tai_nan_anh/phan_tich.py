@@ -26,7 +26,37 @@ class ThamSoPhanTich:
     """
 
     def __init__(self, du_lieu: dict[str, object]) -> None:
-        raise NotImplementedError
+        thieu = [k for k in _KHOA_CHUOI + _KHOA_SO if k not in du_lieu]
+        if thieu:
+            raise LoiDuAnError(f"Muc 'phan_tich' trong cau_hinh.yaml thieu khoa: {thieu}")
+        for khoa in _KHOA_CHUOI:
+            gia_tri = du_lieu[khoa]
+            if not isinstance(gia_tri, str) or not gia_tri.strip():
+                raise LoiDuAnError(f"phan_tich.{khoa} phai la chuoi khong rong")
+        so_dong = du_lieu["so_dong_toi_thieu"]
+        if not _la_so_nguyen(so_dong) or so_dong < 0:
+            raise LoiDuAnError("phan_tich.so_dong_toi_thieu phai la so nguyen khong am")
+
+        so_chu_so = du_lieu["so_chu_so_thap_phan"]
+        if not _la_so_nguyen(so_chu_so) or not 0 <= so_chu_so <= _SO_CHU_SO_TOI_DA:
+            raise LoiDuAnError(
+                f"phan_tich.so_chu_so_thap_phan phai la so nguyn tu 0 den {_SO_CHU_SO_TOI_DA}"
+            )
+        if du_lieu["nhan_ngay"] == du_lieu["nhan_dem"]:
+            raise LoiDuAnError("phan_tich.nhan_ngay va nhan_dem phai khac nhau")
+        ten_bang = [du_lieu["ten_bang_nhom_tuoi"], du_lieu["ten_bang_tuoi_loai_duong"]]
+        if len(set(ten_bang)) != 2 or not all(t.endswith(".csv") for t in ten_bang):
+            raise LoiDuAnError("phan_tich.ten_bang_* phai khac nhau va co duoi .csv")
+        self.cot_ksi = du_lieu["cot_ksi"]
+        self.cot_nhom_tuoi = du_lieu["cot_nhom_tuoi"]
+        self.cot_anh_sang = du_lieu["cot_anh_sang"]
+        self.cot_loai_duong = du_lieu["cot_loai_duong"]
+        self.nhan_ngay = du_lieu["nhan_ngay"]
+        self.nhan_dem = du_lieu["nhan_dem"]
+        self.so_dong_toi_thieu = so_dong
+        self.so_chu_so_thap_phan = so_chu_so
+        self.ten_bang_nhom_tuoi = ten_bang[0]
+        self.ten_bang_tuoi_loai_duong = ten_bang[1]
 
     @classmethod
     def tu_cau_hinh(cls, cau_hinh: CauHinhDuAn) -> 'ThamSoPhanTich':
@@ -41,7 +71,10 @@ class ThamSoPhanTich:
         Ngoai le: 
             LoiDuAnError: khi khong co muc 'phan_tich' hoac gia tri sai.
         """
-        raise NotImplementedError
+        muc = cau_hinh.du_lieu.get("phan_tich")
+        if not isinstance(muc, dict):
+            raise LoiDuAnError("cau_hinh.yaml thieu muc 'phan_tich' (phai la anh xa)")
+        return cls(muc)
 
 class BoPhanTichKSI:
     """Tinh ty le KSI ban ngay, ban dem va chenh lech dem tru ngay.
