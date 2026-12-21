@@ -1,0 +1,709 @@
+"""Ve va xuat cac bieu do thong ke mo ta ty le KSI."""
+
+import logging
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.container import BarContainer
+from matplotlib.figure import Figure
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
+
+from tai_nan_anh.cau_hinh import CauHinhDuAn
+from tai_nan_anh.lop_co_so import LoiDuAnError
+
+COT_BAT_BUOC: tuple[str, ...] = (
+    "thoi_diem",
+    "nhom_tuoi",
+    "loai_duong",
+    "la_ksi",
+)
+
+TEN_TEP_BIEU_DO: dict[str, str] = {
+    "nhom_tuoi": "h1_ty_le_ksi_theo_nhom_tuoi.png",
+    "loai_duong": "h2_ty_le_ksi_theo_loai_duong.png",
+    "heatmap": "h3_heatmap_chenh_lech_ksi.png",
+}
+
+MAU_NGAY = "#FFD166"
+MAU_DEM = "#023047"
+MAU_VIEN_COT = "#334155"
+BANG_MAU_HEATMAP = LinearSegmentedColormap.from_list(
+    "ngay_dem_chenh_lech",
+    [MAU_NGAY, "#F8FAFC", MAU_DEM],
+)
+
+
+def _tim_tep_cau_hinh() -> Path:
+    """Tim tep cau_hinh.yaml tai thu muc hien hanh hoac thu muc goc goi."""
+    tai_hien_hanh = Path("cau_hinh.yaml")
+    if tai_hien_hanh.is_file():
+        return tai_hien_hanh
+    tai_goc = Path(__file__).resolve().parents[2] / "cau_hinh.yaml"
+    if tai_goc.is_file():
+        return tai_goc
+    return tai_hien_hanh
+
+
+class BoVeBieuDoKSI:
+    """Ve va xuat ba bieu do so sanh ty le KSI giua ban ngay va ban dem."""
+
+    def __init__(self, cau_hinh: CauHinhDuAn) -> None:
+        """Khoi tao bo ve bieu do voi cau hinh du an.
+
+        Tham so:
+            cau_hinh: doi tuong CauHinhDuAn chua dpi va danh muc chuan hoa.
+
+        Ngoai le:
+            LoiDuAnError: khi doi tuong cau_hinh khong dung kieu CauHinhDuAn.
+        """
+        if not isinstance(cau_hinh, CauHinhDuAn):
+            raise LoiDuAnError(
+                "Tham so cau_hinh phai la the hien cua lop CauHinhDuAn."
+            )
+        self._cau_hinh = cau_hinh
+        self._logger = logging.getLogger("tai_nan_anh")
+
+    def __repr__(self) -> str:
+        """Bieu dien chuoi cua bo ve bieu do phuc vu ghi nhat ky.
+
+        Tra ve:
+            Chuoi mo ta ten lop, dpi va thu muc goc cau hinh.
+        """
+        return (
+            f"{self.__class__.__name__}("
+            f"dpi={self.dpi}, "
+            f"thu_muc_goc={self._cau_hinh.thu_muc_goc!r})"
+        )
+
+    @property
+    def cau_hinh(self) -> CauHinhDuAn:
+        """Tra ve doi tuong cau hinh dang gan voi bo ve.
+
+        Tra ve:
+            Doi tuong CauHinhDuAn hien tai.
+        """
+        return self._cau_hinh
+
+    @property
+    def dpi(self) -> int:
+        """Tra ve do phan giai dpi khi xuat tep anh PNG.
+
+        Tra ve:
+            So nguyen dpi doc tu cau_hinh.yaml.
+        """
+        return self._cau_hinh.dpi_bieu_do
+
+    @staticmethod
+    def kiem_tra_du_lieu(df: pd.DataFrame) -> None:
+        """Kiem tra tinh hop le cua bang du lieu dau vao truoc khi ve.
+
+        Tham so:
+            df: bang du lieu da lam sach chua cac cot phan tich KSI.
+
+        Ngoai le:
+            LoiDuAnError: khi df khong phai DataFrame, rong, thieu cot
+                bat buoc hoac co cot toan gia tri thieu.
+        """
+        if not isinstance(df, pd.DataFrame):
+            raise LoiDuAnError("Du lieu dau vao phai la pandas.DataFrame.")
+        if df.empty:
+            raise LoiDuAnError(
+                "Bang du lieu dau vao rong, khong the ve bieu do."
+            )
+
+        cot_thieu = [cot for cot in COT_BAT_BUOC if cot not in df.columns]
+        if cot_thieu:
+            raise LoiDuAnError(
+                "Thieu cot bat buoc de ve bieu do: "
+                f"{', '.join(cot_thieu)}"
+            )
+
+        for cot in COT_BAT_BUOC:
+            if df[cot].dropna().empty:
+                raise LoiDuAnError(
+                    f"Cot '{cot}' chi chua gia tri thieu, khong the ve bieu do."
+                )
+
+        if df[list(COT_BAT_BUOC)].dropna().empty:
+            raise LoiDuAnError(
+                "Khong co ban ghi nao du ca 4 cot bat buoc de ve bieu do."
+            )
+
+    @staticmethod
+    def _chuan_hoa_cot_ksi(cot_ksi: pd.Series) -> pd.Series:
+        """Chuyen cot la_ksi ve kieu so 0.0/1.0 va kiem tra tinh hop le."""
+        if pd.api.types.is_bool_dtype(cot_ksi):
+            return cot_ksi.astype("float64")
+
+        if pd.api.types.is_numeric_dtype(cot_ksi):
+            ket_qua = cot_ksi.astype("float64")
+        else:
+            anh_xa = {
+                "true": 1.0,
+                "false": 0.0,
+                "1": 1.0,
+                "0": 0.0,
+                "1.0": 1.0,
+                "0.0": 0.0,
+            }
+            chuoi = cot_ksi.astype("string").str.strip().str.lower()
+            ket_qua = chuoi.map(anh_xa).astype("float64")
+
+        if bool((ket_qua.isna() & cot_ksi.notna()).any()):
+            raise LoiDuAnError(
+                "Cot 'la_ksi' chua gia tri khong hop le "
+                "(chi chap nhan bool hoac 0/1)."
+            )
+
+        gia_tri = ket_qua.dropna()
+        if gia_tri.empty:
+            raise LoiDuAnError(
+                "Cot 'la_ksi' khong co gia tri hop le (bool hoac 0/1)."
+            )
+        if not gia_tri.isin([0.0, 1.0]).all():
+            raise LoiDuAnError(
+                "Cot 'la_ksi' chi duoc phep chua gia tri True/False hoac 0/1."
+            )
+        return ket_qua
+
+    @staticmethod
+    def tinh_bang_ty_le_ksi(
+        df: pd.DataFrame,
+        cot_nhom: list[str],
+    ) -> pd.DataFrame:
+        """Tinh so vu, so vu KSI va ty le KSI (%) theo cac cot nhom.
+
+        Tham so:
+            df: bang du lieu da lam sach.
+            cot_nhom: danh sach ten cot dung de gom nhom.
+
+        Tra ve:
+            Bang gom cac cot trong cot_nhom va so_vu, so_ksi, ty_le_ksi.
+
+        Ngoai le:
+            LoiDuAnError: khi thieu cot, df rong hoac cot la_ksi sai dinh dang.
+        """
+        if not cot_nhom:
+            raise LoiDuAnError("Danh sach cot_nhom khong duoc rong.")
+        if df.empty:
+            raise LoiDuAnError("Bang du lieu rong, khong the tinh ty le KSI.")
+
+        can_co = [*cot_nhom, "la_ksi"]
+        thieu = [cot for cot in can_co if cot not in df.columns]
+        if thieu:
+            raise LoiDuAnError(
+                f"Thieu cot de tinh ty le KSI: {', '.join(thieu)}"
+            )
+
+        ban_sao = df[can_co].copy()
+        ban_sao["_la_ksi_so"] = BoVeBieuDoKSI._chuan_hoa_cot_ksi(
+            ban_sao["la_ksi"]
+        )
+        ban_sao = ban_sao.dropna(subset=[*cot_nhom, "_la_ksi_so"])
+        if ban_sao.empty:
+            raise LoiDuAnError(
+                "Khong co du lieu hop le sau khi loai gia tri thieu."
+            )
+
+        tong_hop = (
+            ban_sao.groupby(cot_nhom, observed=True, dropna=True)["_la_ksi_so"]
+            .agg(so_vu="count", so_ksi="sum")
+            .reset_index()
+        )
+        tong_hop["so_vu"] = tong_hop["so_vu"].astype("int64")
+        tong_hop["so_ksi"] = tong_hop["so_ksi"].astype("int64")
+        so_vu_arr = tong_hop["so_vu"].to_numpy(dtype=float)
+        so_ksi_arr = tong_hop["so_ksi"].to_numpy(dtype=float)
+        tong_hop["ty_le_ksi"] = np.where(
+            so_vu_arr > 0,
+            (so_ksi_arr / so_vu_arr) * 100.0,
+            np.nan,
+        )
+        return tong_hop
+
+    def _lay_nhan_nhom_tuoi(self) -> list[str]:
+        """Lay thu tu 5 nhom tuoi tu cau_hinh.yaml."""
+        nhan = self._cau_hinh.lam_sach.get("nhan_nhom_tuoi")
+        if not isinstance(nhan, list) or not nhan:
+            raise LoiDuAnError(
+                "Thieu danh sach 'nhan_nhom_tuoi' trong cau_hinh.yaml."
+            )
+        return [str(muc) for muc in nhan]
+
+    def _lay_cap_nhan_ngay_dem(self) -> tuple[str, str]:
+        """Lay nhan ban ngay va ban dem theo thu tu trong cau_hinh.yaml."""
+        ma_ngay_dem = self._cau_hinh.lam_sach.get("ma_ngay_dem")
+        if not isinstance(ma_ngay_dem, dict) or not ma_ngay_dem:
+            raise LoiDuAnError(
+                "Thieu anh xa 'ma_ngay_dem' trong cau_hinh.yaml."
+            )
+        nhan_duy_nhat = list(
+            dict.fromkeys(str(gia_tri) for gia_tri in ma_ngay_dem.values())
+        )
+        if len(nhan_duy_nhat) != 2:
+            raise LoiDuAnError(
+                "Muc 'ma_ngay_dem' trong cau_hinh.yaml phai co dung 2 nhan."
+            )
+        return nhan_duy_nhat[0], nhan_duy_nhat[1]
+
+    def _lay_danh_sach_loai_duong(self) -> list[str]:
+        """Lay thu tu cac nhan loai duong tu cau_hinh.yaml."""
+        ma_loai_duong = self._cau_hinh.lam_sach.get("ma_loai_duong")
+        if not isinstance(ma_loai_duong, dict) or not ma_loai_duong:
+            raise LoiDuAnError(
+                "Thieu anh xa 'ma_loai_duong' trong cau_hinh.yaml."
+            )
+        return list(
+            dict.fromkeys(str(gia_tri) for gia_tri in ma_loai_duong.values())
+        )
+
+    def _lay_loai_duong_heatmap(self) -> list[str]:
+        """Lay danh sach loai duong chinh dung cho heatmap tu cau_hinh.yaml."""
+        ds_duong = self._cau_hinh.lam_sach.get("loai_duong_chinh_heatmap")
+        if not isinstance(ds_duong, list) or not ds_duong:
+            raise LoiDuAnError(
+                "Thieu danh sach 'loai_duong_chinh_heatmap' trong cau_hinh.yaml."
+            )
+        return [str(muc) for muc in ds_duong]
+
+    @staticmethod
+    def _gioi_han_truc_ty_le(mang_gia_tri: np.ndarray) -> float:
+        """Tinh nguong tren hop le cho truc ty le (%) bat dau tu 0."""
+        gia_tri_hop_le = mang_gia_tri[np.isfinite(mang_gia_tri)]
+        if gia_tri_hop_le.size == 0:
+            return 10.0
+        gia_tri_max = float(np.max(gia_tri_hop_le))
+        if gia_tri_max <= 0.0:
+            return 10.0
+        return max(5.0, min(115.0, gia_tri_max * 1.18))
+
+    @staticmethod
+    def _gan_nhan_cot(
+        ax: Axes,
+        cac_cot: BarContainer,
+        mang_gia_tri: np.ndarray,
+        cot_doc: bool,
+    ) -> None:
+        """Ghi nhan ty le (%) len tung cot hop le cua bieu do."""
+        for thanh, gia_tri in zip(cac_cot, mang_gia_tri):
+            if not np.isfinite(gia_tri):
+                continue
+            if cot_doc:
+                diem_neo = (
+                    thanh.get_x() + thanh.get_width() / 2.0,
+                    thanh.get_height(),
+                )
+                lech = (0, 3)
+                can_ngang, can_doc = "center", "bottom"
+            else:
+                diem_neo = (
+                    thanh.get_width(),
+                    thanh.get_y() + thanh.get_height() / 2.0,
+                )
+                lech = (4, 0)
+                can_ngang, can_doc = "left", "center"
+
+            ax.annotate(
+                f"{gia_tri:.1f}%",
+                xy=diem_neo,
+                xytext=lech,
+                textcoords="offset points",
+                ha=can_ngang,
+                va=can_doc,
+                fontsize=8.5,
+            )
+
+    def _chuan_bi_bang_so_sanh(
+        self,
+        df: pd.DataFrame,
+        cot_nhom: str,
+        thu_tu_chuan: list[str],
+        giu_du_thu_tu_chuan: bool,
+    ) -> tuple[pd.DataFrame, str, str]:
+        """Tong hop va xoay bang ty le KSI theo nhom va thoi diem Ngay/Dem."""
+        nhan_ngay, nhan_dem = self._lay_cap_nhan_ngay_dem()
+        bang_ty_le = self.tinh_bang_ty_le_ksi(df, [cot_nhom, "thoi_diem"])
+        bang_xoay = bang_ty_le.pivot(
+            index=cot_nhom,
+            columns="thoi_diem",
+            values="ty_le_ksi",
+        )
+
+        cac_chi_muc = [str(muc) for muc in bang_xoay.index]
+        if giu_du_thu_tu_chuan:
+            hang_chuan = list(thu_tu_chuan)
+        else:
+            hang_chuan = [muc for muc in thu_tu_chuan if muc in cac_chi_muc]
+        hang_bo_sung = [muc for muc in cac_chi_muc if muc not in hang_chuan]
+
+        bang_ket_qua = bang_xoay.reindex(
+            index=[*hang_chuan, *hang_bo_sung],
+            columns=[nhan_ngay, nhan_dem],
+        ).astype("float64")
+        return bang_ket_qua, nhan_ngay, nhan_dem
+
+    def _luu_hinh(
+        self,
+        fig: Figure,
+        duong_dan_ra: str | Path,
+        vung_bo_cuc: tuple[float, float, float, float] | None = None,
+    ) -> Path:
+        """Can chinh bo cuc, ghi tep PNG voi dpi cau hinh va dong Figure."""
+        tep_ra = Path(duong_dan_ra)
+        try:
+            tep_ra.parent.mkdir(parents=True, exist_ok=True)
+            if vung_bo_cuc is None:
+                fig.tight_layout()
+            else:
+                fig.tight_layout(rect=vung_bo_cuc)
+            fig.savefig(tep_ra, dpi=self.dpi)
+        except OSError as loi:
+            raise LoiDuAnError(
+                f"Khong the ghi tep bieu do '{tep_ra}': {loi}"
+            ) from loi
+        finally:
+            plt.close(fig)
+        return tep_ra
+
+    def ve_ty_le_ksi_theo_nhom_tuoi(
+        self,
+        df: pd.DataFrame,
+        duong_dan_ra: str | Path,
+    ) -> Path:
+        """Ve bieu do cot nhom so sanh ty le KSI Ngay vs Dem theo 5 nhom tuoi.
+
+        Tham so:
+            df: bang du lieu da lam sach.
+            duong_dan_ra: duong dan tep PNG dau ra.
+
+        Tra ve:
+            Doi tuong Path toi tep anh da ghi.
+
+        Ngoai le:
+            LoiDuAnError: khi du lieu khong hop le hoac khong ghi duoc tep.
+        """
+        self.kiem_tra_du_lieu(df)
+        bang_xoay, nhan_ngay, nhan_dem = self._chuan_bi_bang_so_sanh(
+            df,
+            cot_nhom="nhom_tuoi",
+            thu_tu_chuan=self._lay_nhan_nhom_tuoi(),
+            giu_du_thu_tu_chuan=True,
+        )
+
+        fig, ax = plt.subplots(figsize=(9.0, 5.5))
+        vi_tri = np.arange(len(bang_xoay.index), dtype=float)
+        do_rong = 0.36
+        gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
+        gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
+
+        cot_ngay = ax.bar(
+            vi_tri - do_rong / 2.0,
+            np.nan_to_num(gia_tri_ngay, nan=0.0),
+            width=do_rong,
+            color=MAU_NGAY,
+            edgecolor=MAU_VIEN_COT,
+            linewidth=0.5,
+            label=nhan_ngay,
+        )
+        cot_dem = ax.bar(
+            vi_tri + do_rong / 2.0,
+            np.nan_to_num(gia_tri_dem, nan=0.0),
+            width=do_rong,
+            color=MAU_DEM,
+            edgecolor=MAU_VIEN_COT,
+            linewidth=0.5,
+            label=nhan_dem,
+        )
+        self._gan_nhan_cot(ax, cot_ngay, gia_tri_ngay, cot_doc=True)
+        self._gan_nhan_cot(ax, cot_dem, gia_tri_dem, cot_doc=True)
+
+        y_max = self._gioi_han_truc_ty_le(
+            np.concatenate([gia_tri_ngay, gia_tri_dem])
+        )
+        ax.set_title(
+            "Ty le tai nan KSI cua tai xe o to con theo nhom tuoi "
+            f"({nhan_ngay} vs {nhan_dem})",
+            fontsize=11.5,
+            pad=12,
+        )
+        ax.set_xlabel("Nhom tuoi tai xe (tuoi)")
+        ax.set_ylabel("Ty le KSI (%)")
+        ax.set_xticks(vi_tri)
+        ax.set_xticklabels([str(nhan) for nhan in bang_xoay.index])
+        ax.set_ylim(0.0, y_max)
+        ax.grid(axis="y", linestyle="--", alpha=0.35)
+        ax.set_axisbelow(True)
+        ax.legend(title="Thoi diem")
+
+        return self._luu_hinh(fig, duong_dan_ra)
+
+    def ve_ty_le_ksi_theo_loai_duong(
+        self,
+        df: pd.DataFrame,
+        duong_dan_ra: str | Path,
+    ) -> Path:
+        """Ve bieu do so sanh ty le KSI Ngay vs Dem theo loai duong.
+
+        Tham so:
+            df: bang du lieu da lam sach.
+            duong_dan_ra: duong dan tep PNG dau ra.
+
+        Tra ve:
+            Doi tuong Path toi tep anh da ghi.
+
+        Ngoai le:
+            LoiDuAnError: khi du lieu khong hop le hoac khong ghi duoc tep.
+        """
+        self.kiem_tra_du_lieu(df)
+        bang_xoay, nhan_ngay, nhan_dem = self._chuan_bi_bang_so_sanh(
+            df,
+            cot_nhom="loai_duong",
+            thu_tu_chuan=self._lay_danh_sach_loai_duong(),
+            giu_du_thu_tu_chuan=False,
+        )
+
+        chieu_cao_hinh = max(5.2, 1.8 + 0.65 * len(bang_xoay.index))
+        fig, ax = plt.subplots(figsize=(9.5, chieu_cao_hinh))
+        vi_tri = np.arange(len(bang_xoay.index), dtype=float)
+        chieu_cao = 0.36
+        gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
+        gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
+
+        cot_ngay = ax.barh(
+            vi_tri - chieu_cao / 2.0,
+            np.nan_to_num(gia_tri_ngay, nan=0.0),
+            height=chieu_cao,
+            color=MAU_NGAY,
+            edgecolor=MAU_VIEN_COT,
+            linewidth=0.5,
+            label=nhan_ngay,
+        )
+        cot_dem = ax.barh(
+            vi_tri + chieu_cao / 2.0,
+            np.nan_to_num(gia_tri_dem, nan=0.0),
+            height=chieu_cao,
+            color=MAU_DEM,
+            edgecolor=MAU_VIEN_COT,
+            linewidth=0.5,
+            label=nhan_dem,
+        )
+        self._gan_nhan_cot(ax, cot_ngay, gia_tri_ngay, cot_doc=False)
+        self._gan_nhan_cot(ax, cot_dem, gia_tri_dem, cot_doc=False)
+
+        x_max = self._gioi_han_truc_ty_le(
+            np.concatenate([gia_tri_ngay, gia_tri_dem])
+        )
+        ax.set_title(
+            "Ty le tai nan KSI cua tai xe o to con theo loai duong "
+            f"({nhan_ngay} vs {nhan_dem})",
+            fontsize=11.5,
+            pad=12,
+        )
+        ax.set_xlabel("Ty le KSI (%)")
+        ax.set_ylabel("Loai duong")
+        ax.set_yticks(vi_tri)
+        ax.set_yticklabels([str(ten) for ten in bang_xoay.index])
+        ax.invert_yaxis()
+        ax.set_xlim(0.0, x_max)
+        ax.grid(axis="x", linestyle="--", alpha=0.35)
+        ax.set_axisbelow(True)
+        ax.legend(title="Thoi diem")
+
+        return self._luu_hinh(fig, duong_dan_ra)
+
+    def ve_heatmap_chenh_lech_ksi(
+        self,
+        df: pd.DataFrame,
+        duong_dan_ra: str | Path,
+    ) -> Path:
+        """Ve heatmap chenh lech ty le KSI (Dem - Ngay) theo tuoi va loai duong.
+
+        Tham so:
+            df: bang du lieu da lam sach.
+            duong_dan_ra: duong dan tep PNG dau ra.
+
+        Tra ve:
+            Doi tuong Path toi tep anh da ghi.
+
+        Ngoai le:
+            LoiDuAnError: khi du lieu khong hop le hoac khong ghi duoc tep.
+        """
+        self.kiem_tra_du_lieu(df)
+        nhan_ngay, nhan_dem = self._lay_cap_nhan_ngay_dem()
+        ds_nhom_tuoi = self._lay_nhan_nhom_tuoi()
+        ds_loai_duong_chinh = self._lay_loai_duong_heatmap()
+
+        bang_ty_le = self.tinh_bang_ty_le_ksi(
+            df,
+            ["nhom_tuoi", "loai_duong", "thoi_diem"],
+        )
+        du_lieu_chinh = bang_ty_le[
+            bang_ty_le["loai_duong"].isin(ds_loai_duong_chinh)
+        ]
+
+        bang_ngay = (
+            du_lieu_chinh[du_lieu_chinh["thoi_diem"] == nhan_ngay]
+            .pivot(index="nhom_tuoi", columns="loai_duong", values="ty_le_ksi")
+            .reindex(index=ds_nhom_tuoi, columns=ds_loai_duong_chinh)
+            .astype("float64")
+        )
+        bang_dem = (
+            du_lieu_chinh[du_lieu_chinh["thoi_diem"] == nhan_dem]
+            .pivot(index="nhom_tuoi", columns="loai_duong", values="ty_le_ksi")
+            .reindex(index=ds_nhom_tuoi, columns=ds_loai_duong_chinh)
+            .astype("float64")
+        )
+        ma_tran = bang_dem - bang_ngay
+
+        fig, ax = plt.subplots(figsize=(8.6, 5.8))
+        mang_gia_tri = ma_tran.to_numpy(dtype=float)
+        co_du_lieu = bool(np.isfinite(mang_gia_tri).any())
+        nhan_thanh_mau = (
+            f"Chenh lech ty le KSI: {nhan_dem} - {nhan_ngay} (diem %)"
+        )
+
+        if co_du_lieu:
+            bien = max(float(np.nanmax(np.abs(mang_gia_tri))), 0.5)
+            sns.heatmap(
+                ma_tran,
+                ax=ax,
+                cmap=BANG_MAU_HEATMAP,
+                center=0.0,
+                vmin=-bien,
+                vmax=bien,
+                annot=True,
+                fmt="+.2f",
+                linewidths=0.6,
+                linecolor="#E2E8F0",
+                mask=ma_tran.isna(),
+                cbar_kws={"label": nhan_thanh_mau},
+            )
+        else:
+            self._logger.warning("Khong du cap du lieu ngay/dem cho heatmap.")
+            sns.heatmap(
+                ma_tran.fillna(0.0),
+                ax=ax,
+                cmap=BANG_MAU_HEATMAP,
+                center=0.0,
+                vmin=-1.0,
+                vmax=1.0,
+                annot=False,
+                linewidths=0.6,
+                linecolor="#E2E8F0",
+                mask=ma_tran.isna(),
+                cbar_kws={"label": nhan_thanh_mau},
+            )
+            ax.text(
+                0.5,
+                0.5,
+                f"Khong du cap du lieu {nhan_dem} va {nhan_ngay}",
+                transform=ax.transAxes,
+                ha="center",
+                va="center",
+                fontsize=10,
+            )
+
+        ax.set_title(
+            f"Chenh lech ty le KSI ({nhan_dem} - {nhan_ngay}) "
+            "theo nhom tuoi va loai duong chinh",
+            fontsize=11.2,
+            pad=12,
+        )
+        ax.set_xlabel("Loai duong chinh")
+        ax.set_ylabel("Nhom tuoi tai xe (tuoi)")
+        ax.tick_params(axis="x", rotation=10)
+        ax.tick_params(axis="y", rotation=0)
+
+        fig.text(
+            0.5,
+            0.015,
+            f"Chu thich: Gia tri duong (+) nghia la {nhan_dem} cao hon "
+            f"{nhan_ngay} (diem %); thang mau doi xung quanh 0.",
+            ha="center",
+            fontsize=8.5,
+        )
+        return self._luu_hinh(
+            fig,
+            duong_dan_ra,
+            vung_bo_cuc=(0.0, 0.045, 1.0, 1.0),
+        )
+
+    def ve_tat_ca(
+        self,
+        df: pd.DataFrame,
+        thu_muc_ra: str | Path,
+    ) -> list[Path]:
+        """Ve du 3 bieu do KSI va luu vao thu muc dau ra.
+
+        Tham so:
+            df: bang du lieu da lam sach.
+            thu_muc_ra: thu muc dich de luu cac tep .png.
+
+        Tra ve:
+            Danh sach 3 duong dan Path toi cac tep .png da ghi.
+
+        Ngoai le:
+            LoiDuAnError: khi du lieu dau vao khong hop le hoac loi ghi tep.
+        """
+        self.kiem_tra_du_lieu(df)
+        thu_muc_dich = Path(thu_muc_ra)
+        try:
+            thu_muc_dich.mkdir(parents=True, exist_ok=True)
+        except OSError as loi:
+            raise LoiDuAnError(
+                f"Khong the tao thu muc dau ra '{thu_muc_dich}': {loi}"
+            ) from loi
+
+        self._logger.info(
+            "Bat dau ve 3 bieu do bang %r vao '%s' voi %d dong du lieu.",
+            self,
+            thu_muc_dich,
+            len(df),
+        )
+
+        duong_dan_1 = self.ve_ty_le_ksi_theo_nhom_tuoi(
+            df,
+            thu_muc_dich / TEN_TEP_BIEU_DO["nhom_tuoi"],
+        )
+        duong_dan_2 = self.ve_ty_le_ksi_theo_loai_duong(
+            df,
+            thu_muc_dich / TEN_TEP_BIEU_DO["loai_duong"],
+        )
+        duong_dan_3 = self.ve_heatmap_chenh_lech_ksi(
+            df,
+            thu_muc_dich / TEN_TEP_BIEU_DO["heatmap"],
+        )
+
+        danh_sach_tep = [duong_dan_1, duong_dan_2, duong_dan_3]
+        self._logger.info(
+            "Da xuat xong %d bieu do: %s",
+            len(danh_sach_tep),
+            ", ".join(str(tep) for tep in danh_sach_tep),
+        )
+        return danh_sach_tep
+
+
+def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+    """Ham vo mong ve va xuat ba bieu do KSI tu bang du lieu da lam sach.
+
+    Tham so:
+        df: bang du lieu da lam sach co cac cot thoi_diem, nhom_tuoi,
+            loai_duong va la_ksi.
+        thu_muc_ra: duong dan thu muc luu cac tep .png ket qua.
+
+    Tra ve:
+        Danh sach duong dan Path toi 3 tep .png da duoc ghi.
+
+    Ngoai le:
+        LoiDuAnError: khi thieu cau hinh, du lieu rong, thieu cot hoac loi ghi.
+    """
+    cau_hinh = CauHinhDuAn(_tim_tep_cau_hinh())
+    bo_ve = BoVeBieuDoKSI(cau_hinh)
+    return bo_ve.ve_tat_ca(df, thu_muc_ra)
