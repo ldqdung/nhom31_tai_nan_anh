@@ -57,6 +57,7 @@ lam_sach:
   o_to_con: 9
   tuoi_toi_thieu: 17
   ma_ksi: [1, 2]
+  ma_muc_do_hop_le: [1, 2, 3]
   cot_trung:
     - "date"
     - "time"

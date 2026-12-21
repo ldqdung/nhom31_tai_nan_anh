@@ -375,3 +375,53 @@ def test_bo_lam_sach_oop_va_phuong_thuc_tinh() -> None:
 
     with pytest.raises(LoiDuAnError):
         BoLamSachDuLieu("cau_hinh.yaml")  # type: ignore[arg-type]
+
+
+def test_lam_sach_loai_ma_muc_do_ngoai_mien() -> None:
+    """Kiem tra loai ma collision_severity ngoai mien [1, 2, 3] tranh lech KSI."""
+    bang_tho = pd.DataFrame(
+        {
+            "collision_index": ["S1", "S2", "S3", "S4", "S5"],
+            "vehicle_reference": [1, 1, 1, 1, 1],
+            "date": ["10/05/2024"] * 5,
+            "time": ["12:00"] * 5,
+            "longitude": [-1.1, -1.2, -1.3, -1.4, -1.5],
+            "latitude": [51.1, 51.2, 51.3, 51.4, 51.5],
+            "police_force": [1, 1, 1, 1, 1],
+            "collision_severity": [1, 3, 0, 9, -1],
+            "road_type": [6, 6, 6, 6, 6],
+            "light_conditions": [1, 4, 1, 1, 1],
+            "vehicle_type": [9, 9, 9, 9, 9],
+            "age_of_driver": [30, 40, 35, 28, 50],
+        }
+    )
+
+    ket_qua = lam_sach(bang_tho)
+
+    assert ket_qua["collision_index"].tolist() == ["S1", "S2"]
+    assert ket_qua["la_ksi"].tolist() == [True, False]
+
+
+def test_bo_lam_sach_chan_ma_thap_phan_va_trung_khoa() -> None:
+    """Kiem tra _chuan_hoa_ma chan so thap phan (1.5) va khoa trung (1 vs '1')."""
+    with pytest.raises(LoiDuAnError):
+        BoLamSachDuLieu._chuan_hoa_ma({1.5: "Ban ngay"}, "ma_ngay_dem")
+
+    with pytest.raises(LoiDuAnError):
+        BoLamSachDuLieu._chuan_hoa_ma(
+            {1: "Ban ngay", "1": "Ban dem"},
+            "ma_ngay_dem",
+        )
+
+
+def test_bo_lam_sach_luon_lay_yaml_tu_goc_du_an(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kiem tra tu_cau_hinh_mac_dinh lay YAML goc du an, khong phu thuoc CWD."""
+    (tmp_path / "cau_hinh.yaml").write_text("seed: 999\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    bo = BoLamSachDuLieu.tu_cau_hinh_mac_dinh()
+    goc_du_an = Path(__file__).resolve().parents[1]
+    assert bo._cau_hinh.duong_dan_yaml == (goc_du_an / "cau_hinh.yaml").resolve()

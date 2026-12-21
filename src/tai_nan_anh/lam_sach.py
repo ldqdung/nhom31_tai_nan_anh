@@ -34,7 +34,7 @@ COT_DANH_MUC_SACH: tuple[str, ...] = (
     "nhom_tuoi",
 )
 
-# 11 khoa thuoc trach nhiem lam sach trong cau_hinh.yaml (khong phu thuoc heatmap)
+# 12 khoa thuoc trach nhiem lam sach trong cau_hinh.yaml (khong phu thuoc heatmap)
 KHOA_LAM_SACH_BAT_BUOC: tuple[str, ...] = (
     "khoa_ghep",
     "ma_khuyet",
@@ -42,6 +42,7 @@ KHOA_LAM_SACH_BAT_BUOC: tuple[str, ...] = (
     "o_to_con",
     "tuoi_toi_thieu",
     "ma_ksi",
+    "ma_muc_do_hop_le",
     "cot_trung",
     "moc_nhom_tuoi",
     "nhan_nhom_tuoi",
@@ -109,19 +110,16 @@ class BoLamSachDuLieu:
         ]
         self._tuoi_toi_da: int | float = self._moc_nhom_tuoi[-1]
 
-        ma_ksi = tham_so["ma_ksi"]
-        if (
-            not isinstance(ma_ksi, (list, tuple, set))
-            or not ma_ksi
-            or any(
-                isinstance(ma, bool) or not isinstance(ma, int)
-                for ma in ma_ksi
-            )
-        ):
+        self._ma_ksi: set[int] = self._lay_tap_so_nguyen(
+            tham_so["ma_ksi"], "ma_ksi"
+        )
+        self._ma_muc_do_hop_le: set[int] = self._lay_tap_so_nguyen(
+            tham_so["ma_muc_do_hop_le"], "ma_muc_do_hop_le"
+        )
+        if not self._ma_ksi.issubset(self._ma_muc_do_hop_le):
             raise LoiDuAnError(
-                "lam_sach.ma_ksi phai la danh sach so nguyen khong rong."
+                "lam_sach.ma_ksi phai la tap con cua lam_sach.ma_muc_do_hop_le."
             )
-        self._ma_ksi: set[int] = set(ma_ksi)
 
         self._cot_trung: list[str] = self._lay_danh_sach_chuoi(
             tham_so["cot_trung"], "cot_trung"
@@ -166,6 +164,22 @@ class BoLamSachDuLieu:
         return [x.strip() for x in gia_tri]
 
     @staticmethod
+    def _lay_tap_so_nguyen(gia_tri: object, ten_khoa: str) -> set[int]:
+        """Kiem tra va tra ve tap hop so nguyen khong rong tu YAML."""
+        if (
+            not isinstance(gia_tri, (list, tuple, set))
+            or not gia_tri
+            or any(
+                isinstance(ma, bool) or not isinstance(ma, int)
+                for ma in gia_tri
+            )
+        ):
+            raise LoiDuAnError(
+                f"lam_sach.{ten_khoa} phai la danh sach so nguyen khong rong."
+            )
+        return set(gia_tri)
+
+    @staticmethod
     def _chuan_hoa_ma(
         du_lieu: object,
         ten_khoa: str,
@@ -177,16 +191,20 @@ class BoLamSachDuLieu:
             )
         ket_qua: dict[int, str] = {}
         for ma, nhan in du_lieu.items():
-            if isinstance(ma, bool):
+            if isinstance(ma, bool) or not isinstance(ma, (int, str)):
                 raise LoiDuAnError(
-                    f"Khoa trong lam_sach.{ten_khoa} phai la so nguyen."
+                    f"Khoa '{ma}' trong lam_sach.{ten_khoa} phai la so nguyen."
                 )
             try:
-                ma_so = int(ma)
-            except (TypeError, ValueError) as loi:
+                ma_so = ma if isinstance(ma, int) else int(ma.strip())
+            except ValueError as loi:
                 raise LoiDuAnError(
                     f"Khoa '{ma}' trong lam_sach.{ten_khoa} khong phai so nguyen."
                 ) from loi
+            if ma_so in ket_qua:
+                raise LoiDuAnError(
+                    f"Trung khoa {ma_so} trong lam_sach.{ten_khoa}."
+                )
             if not isinstance(nhan, str) or not nhan.strip():
                 raise LoiDuAnError(
                     f"Nhan cua ma {ma_so} trong lam_sach.{ten_khoa} phai la chuoi."
@@ -199,12 +217,12 @@ class BoLamSachDuLieu:
         cls,
         duong_dan_yaml: str | Path | None = None,
     ) -> "BoLamSachDuLieu":
-        """Tao bo lam sach tu tep cau_hinh.yaml mac dinh cua du an.
+        """Tao bo lam sach tu tep cau_hinh.yaml mac dinh o goc du an.
 
         Tham so:
-            duong_dan_yaml: duong dan tep YAML; neu None tu tim tep mac dinh.
+            duong_dan_yaml: duong dan tep YAML; neu None lay tu goc du an.
 
-        Tra ve: 
+        Tra ve:
             Doi tuong BoLamSachDuLieu da khoi tao san sang su dung.
 
         Ngoai le:
@@ -212,8 +230,6 @@ class BoLamSachDuLieu:
         """
         if duong_dan_yaml is not None:
             duong_dan = Path(duong_dan_yaml)
-        elif Path("cau_hinh.yaml").is_file():
-            duong_dan = Path("cau_hinh.yaml")
         else:
             duong_dan = Path(__file__).resolve().parents[2] / "cau_hinh.yaml"
         return cls(CauHinhDuAn(duong_dan))
@@ -297,6 +313,7 @@ class BoLamSachDuLieu:
             tuple(self._moc_nhom_tuoi),
             tuple(self._nhan_nhom_tuoi),
             frozenset(self._ma_ksi),
+            frozenset(self._ma_muc_do_hop_le),
             tuple(self._cot_trung),
             tuple(sorted(self._ma_ngay_dem.items())),
             tuple(sorted(self._ma_loai_duong.items())),
@@ -547,7 +564,9 @@ class BoLamSachDuLieu:
         )
         du_thong_tin = (
             ket_qua[khoa_vu].notna()
-            & ket_qua["collision_severity"].notna()
+            & ket_qua["collision_severity"]
+            .isin(self._ma_muc_do_hop_le)
+            .fillna(False)
             & ket_qua["ngay_tai_nan"].notna()
             & ket_qua["gio_tai_nan"].notna()
         )
@@ -670,7 +689,7 @@ def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
     Ngoai le:
         LoiDuAnError: khi bang rong, thieu cot bat buoc hoac cot toan thieu.
     """
-    return BoLamSachDuLieu.tu_cau_hinh_mac_dinh().lam_sach(df)
+    return BoLamSachDuLieu.lam_sach(df)
 
 
 def thong_ke_lam_sach(
