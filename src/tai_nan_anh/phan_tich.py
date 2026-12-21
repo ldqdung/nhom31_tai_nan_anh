@@ -40,7 +40,7 @@ class ThamSoPhanTich:
         so_chu_so = du_lieu["so_chu_so_thap_phan"]
         if not _la_so_nguyen(so_chu_so) or not 0 <= so_chu_so <= _SO_CHU_SO_TOI_DA:
             raise LoiDuAnError(
-                f"phan_tich.so_chu_so_thap_phan phai la so nguyn tu 0 den {_SO_CHU_SO_TOI_DA}"
+                f"phan_tich.so_chu_so_thap_phan phai la so nguyen tu 0 den {_SO_CHU_SO_TOI_DA}"
             )
         if du_lieu["nhan_ngay"] == du_lieu["nhan_dem"]:
             raise LoiDuAnError("phan_tich.nhan_ngay va nhan_dem phai khac nhau")
@@ -88,7 +88,15 @@ class BoPhanTichKSI:
     """
 
     def __init__(self, df: pd.DataFrame, tham_so: ThamSoPhanTich) -> None:
-        raise NotImplementedError
+        self._tham_so = tham_so
+        self._kiem_tra_bang(df)
+        self._df = df
+        self._so_dong_thieu = int(df[self._cot_bat_buoc()].isna().any(axis=1).sum())
+        if self._so_dong_thieu:
+            _nhat_ky().warning(
+                "%d dong thieu gia tri o cac cot %s se bi bo khi tinh toan",
+                self._so_dong_thieu, self._cot_bat_buoc()
+            )
 
     @classmethod
     def tu_cau_hinh(cls, df: pd.DataFrame, cau_hinh: CauHinhDuAn | None=None) -> 'BoPhanTichKSI':
@@ -104,26 +112,28 @@ class BoPhanTichKSI:
         Ngoai le:
             LoiDuAnError: khi cau hinh hoac bang du lieu khong hop le.
         """
-        raise NotImplementedError
+        cau_hinh = cau_hinh if cau_hinh is not None else CauHinhDuAn()
+        return cls(df, ThamSoPhanTich.tu_cau_hinh(cau_hinh))
 
     @property
     def tham_so(self) -> ThamSoPhanTich:
         """Tham so phan tich dang dung (chi doc)."""
-        raise NotImplementedError
+        return self._tham_so
 
     @property
     def so_dong_thieu_du_lieu(self) -> int:
         """So dong thieu gia tri o it nhat mot trong bon cot bat buoc."""
-        raise NotImplementedError
+        return self._so_dong_thieu
 
     def __len__(self) -> int:
-        raise NotImplementedError
+        return len(self._df)
 
     def __repr__(self) -> str:
-        raise NotImplementedError
+        return (f"BoPhanTichKSI(so_dong={len(self)}, "
+                f"so_dong_toi_thieu={self._tham_so.so_dong_toi_thieu})")
 
     def tong_hop(self, theo: list[str]) -> pd.DataFrame:
-        """Dem so dog, so vu KSI va ty le KSI (%) theo cac cot nhom.
+        """Dem so dong, so vu KSI va ty le KSI (%) theo cac cot nhom.
         
         Tham so:
             theo: danh sach ten cot dung de nhom.
@@ -134,12 +144,17 @@ class BoPhanTichKSI:
         Ngoai le: 
             LoiDuAnError: khi 'theo' rong hoac co cot khong ton tai trong bang.
         """
-        raise NotImplementedError
-
+        self._kiem_tra_cot_nhom(theo)
+        p = self._tham_so
+        bang = self._dong_dung_duoc(theo + [p.cot_ksi])
+        gop = bang.groupby(theo, observed=True)[p.cot_ksi].agg(so_dong="count", so_ksi="sum")
+        gop["ty_le_ksi_pct"] = (gop["so_ksi"] / gop["so_dong"] * 100).round(p.so_chu_so_thap_phan)
+        return gop.reset_index()
+    
     def ngay_dem_theo(self, theo: list[str]) -> pd.DataFrame:
         """Tinh ty le KSI ban ngay, ban dem va chenh lech (dem tru ngay) theo nhom.
         
-        0 co it dong hon 'so_dong_toi_thieu' o ngay hoac dem bi bo trong (NaN).
+        O co it dong hon 'so_dong_toi_thieu' o ngay hoac dem bi bo trong (NaN).
         Chenh lech tinh tu hai ty le da lam tron de cong tru khop so hien thi.
 
         Tham so:
@@ -151,7 +166,28 @@ class BoPhanTichKSI:
         Ngoai le:
             LoiDuAnError: khi 'theo' khong hop le hoac khong co dong ngay/dem nao. 
         """
-        raise NotImplementedError
+        self._kiem_tra_cot_nhom(theo)
+        p = self._tham_so
+        if p.cot_anh_sang in theo:
+            raise LoiDuAnError(f"'theo' khong duoc chua cot anh sang '{p.cot_anh_sang}'")
+        nhan = [p.nhan_ngay, p.nhan_dem]
+        bang = self._dong_dung_duoc(theo + [p.cot_anh_sang, p.cot_ksi])
+        bang= bang[bang[p.cot_anh_sang].isin(nhan)]
+        if bang.empty:
+            raise LoiDuAnError(f"Khong co dong nao co {p.cot_anh_sang} thuoc {nhan}")
+        gop = bang.groupby(theo + [p.cot_anh_sang], observed=True)[p.cot_ksi].agg(n="count", k = "sum")
+        so_dong = gop["n"].unstack(p.cot_anh_sang).reindex(columns=nhan)
+        so_ksi= gop["k"].unstack(p.cot_anh_sang).reindex(columns=nhan)
+        nd = p.so_chu_so_thap_phan
+        ty_le = (so_ksi / so_dong * 100).where(so_dong >= p.so_dong_toi_thieu).round(nd)
+        kq = pd.DataFrame({
+            "so_dong_ngay": so_dong[nhan[0]].fillna(0).astype(int),
+            "so_dong_dem": so_dong[nhan[1]].fillna(0).astype(int),
+            "ksi_ngay_pct": ty_le[nhan[0]],
+            "ksi_dem_pct": ty_le[nhan[1]],
+        })
+        kq["chenh_lech_diem_pct"] = (kq["ksi_dem_pct"] - kq["ksi_ngay_pct"]).round(nd)
+        return kq.reset_index()
 
     def tra_loi(self) -> dict[str, object]:
         """Tra loi cau hoi phan tich bang cac con so tong hop.
@@ -163,35 +199,82 @@ class BoPhanTichKSI:
         Ngoai le:
             LoiDuAnError: khi thieu du lieu ngay hoac dem, hoac khong co nhom nao du so dong toi thieu.
         """
-        raise NotImplementedError
+        p = self._tham_so
+        ngay, dem = self._ty_le_toan_bo()
+        ket_qua: dict[str, object] = {
+            "so_dong_phan_tich": len(self),
+            "so_dong_thieu_du_lieu": self._so_dong_thieu,
+            "ksi_ngay_pct": ngay,
+            "ksi_dem_pct": dem,
+            "chenh_lech_dem_tru_ngay_diem_pct": round(dem - ngay, p.so_chu_so_thap_phan),
+        }
+        ket_qua.update(self._cuc_tri_theo([p.cot_nhom_tuoi], "nhom_tuoi"))
+        ket_qua.update(self._cuc_tri_theo([p.cot_nhom_tuoi, p.cot_loai_duong], "o_tuoi_duong"))
+        _nhat_ky().info("Tra loi cau hoi tren %r", self)
+        return ket_qua
 
     def _cot_bat_buoc(self) -> list[str]:
-        raise NotImplementedError
+        p = self._tham_so
+        return [p.cot_ksi, p.cot_nhom_tuoi, p.cot_anh_sang, p.cot_loai_duong]
 
     def _kiem_tra_bang(self, df: pd.DataFrame) -> None:
-        raise NotImplementedError
-
+        if df.empty:
+            raise LoiDuAnError("Bang du lieu rong, khong co gi de phan tich")
+        thieu = [c for c in self._cot_bat_buoc() if c not in df.columns]
+        if thieu:
+            raise LoiDuAnError(f"Bang thieu cot bat buoc: {thieu}")
+        if df[self._tham_so.cot_ksi].isna().all():
+            raise LoiDuAnError(f"Cot {self._tham_so.cot_ksi} toan gia tri thieu")
+        
     def _kiem_tra_cot_nhom(self, theo: list[str]) -> None:
-        raise NotImplementedError
+        if not isinstance(theo, list) or not theo:
+            raise LoiDuAnError("'theo' phai la danh sach ten cot khong rong")
+        thieu = [c for c in theo if c not in self._df.columns]
+        if thieu:
+            raise LoiDuAnError(f"Cot nhom khong co trong bang: {thieu}")
 
     def _dong_dung_duoc(self, cot: list[str]) -> pd.DataFrame:
-        raise NotImplementedError
+        bang = self._df[list(dict.fromkeys(cot))].dropna()
+        so_loai = len(self._df) - len(bang)
+        if so_loai: 
+            _nhat_ky().warning("Bo %d dong thieu gia tri o cac cot %s", so_loai, cot)
+        return bang
 
     def _ty_le_toan_bo(self) -> tuple[float, float]:
-        raise NotImplementedError
+        p = self._tham_so
+        nhan = [p.nhan_ngay, p.nhan_dem]
+        bang = self._dong_dung_duoc([p.cot_anh_sang, p.cot_ksi])
+        bang = bang[bang[p.cot_anh_sang].isin(nhan)]
+        ty_le = bang.groupby(p.cot_anh_sang)[p.cot_ksi].mean() * 100
+        if any(n not in ty_le.index for n in nhan):
+            raise LoiDuAnError(f"Thieu du lieu cho mot trong hai nhan {nhan}")
+        nd = p.so_chu_so_thap_phan
+        return round(float(ty_le[nhan[0]]), nd), round(float(ty_le[nhan[1]]), nd)
 
     def _cuc_tri_theo(self, theo: list[str], tien_to: str) -> dict[str, object]:
-        raise NotImplementedError
+        cao, thap = self._cuc_tri(self.ngay_dem_theo(theo))
+        return {
+            f"{tien_to}_cao_nhat": self._nhan_o(cao, theo),
+            f"{tien_to}_cao_nhat_chenh_lech_diem_pct": float(cao["chenh_lech_diem_pct"]),
+            f"{tien_to}_thap_nhat": self._nhan_o(thap, theo),
+            f"{tien_to}_thap_nhat_chenh_lech_diem_pct": float(thap["chenh_lech_diem_pct"]),
+        }
 
     @staticmethod
     def _cuc_tri(bang: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-        raise NotImplementedError
-
+        hop_le = bang.dropna(subset=["chenh_lech_diem_pct"])
+        if hop_le.empty:
+            raise LoiDuAnError("Khong co nhom nao du so dong toi thieu de so sanh")
+        cao = hop_le.loc[hop_le["chenh_lech_diem_pct"].idxmax()]
+        thap = hop_le.loc[hop_le["chenh_lech_diem_pct"].idxmin()]
+        return cao, thap
+    
     @staticmethod
     def _nhan_o(dong: pd.Series, cot_nhom: list[str]) -> str:
-        raise NotImplementedError
+        return " | ".join(str(dong[c]) for c in cot_nhom)
 
 class XuatBangKetQua:
+
     """Ghi hai bang ket qua cua BoPhanTichKSI ra tep CSV UTF-8.
     
     Tham so: 
@@ -199,7 +282,8 @@ class XuatBangKetQua:
         thu_muc_ra: thu muc se chua hai tep CSV (duoc tao neu chua co).
     """
     def __init__(self, bo_phan_tich: BoPhanTichKSI, thu_muc_ra: str | Path) -> None:
-        raise NotImplementedError
+        self._bo = bo_phan_tich
+        self._thu_muc = Path(thu_muc_ra)
 
     def ghi(self) -> list[Path]:
         """Tinh hai bang (theo nhom tuoi; theo nhom tuoi va loai duong) roi ghi ra tep.
@@ -210,7 +294,18 @@ class XuatBangKetQua:
         Ngoai le:
             LoiDuAnError: khi khong tinh duoc bang (xem BoPhanTichKSI.ngay_dem_theo).
         """
-        raise NotImplementedError
+        p = self._bo.tham_so
+        cac_bang = {
+            p.ten_bang_nhom_tuoi: self._bo.ngay_dem_theo([p.cot_nhom_tuoi]),
+            p.ten_bang_tuoi_loai_duong: self._bo.ngay_dem_theo([p.cot_nhom_tuoi, p.cot_loai_duong]),
+        }
+        self._thu_muc.mkdir(parents=True, exist_ok=True)
+        cac_tep = []
+        for ten_tep, bang in cac_bang.items():
+            duong_dan = self._thu_muc / ten_tep
+            bang.to_csv(duong_dan, index=False, encoding="utf-8")
+            cac_tep.append(duong_dan)
+        return cac_tep
 
 def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
     """Tong hop so lieu theo cac cot duoc chi dinh.
