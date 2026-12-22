@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from PIL import Image
 
 from tai_nan_anh.bieu_do import BoVeBieuDoKSI, ve_bieu_do
 from tai_nan_anh.cau_hinh import CauHinhDuAn
@@ -35,6 +36,21 @@ def _tao_du_lieu_mau_day_du() -> pd.DataFrame:
         cac_dong,
         columns=["thoi_diem", "nhom_tuoi", "loai_duong", "la_ksi"],
     )
+
+
+def test_anh_png_dat_toi_thieu_150_dpi(tmp_path: Path) -> None:
+    """Kiem tra 3 tep PNG xuat ra co do phan giai toi thieu 150 DPI."""
+    df_mau = _tao_du_lieu_mau_day_du()
+    cac_tep = ve_bieu_do(df_mau, tmp_path)
+    assert len(cac_tep) == 3
+    for tep_anh in cac_tep:
+        assert tep_anh.exists()
+        with Image.open(tep_anh) as anh:
+            thong_tin_dpi = anh.info.get("dpi")
+            assert thong_tin_dpi is not None
+            dpi_x, dpi_y = thong_tin_dpi
+            assert round(dpi_x) >= 150
+            assert round(dpi_y) >= 150
 
 
 def test_ve_bieu_do_tao_du_tep_png(tmp_path: Path) -> None:
