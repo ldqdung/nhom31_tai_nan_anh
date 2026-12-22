@@ -42,9 +42,22 @@ cot_can_nap:
 lam_sach:
   khoa_ghep: "collision_index"
   ma_khuyet: -1
+  cot_ma_khuyet:
+    - "road_type"
+    - "speed_limit"
+    - "junction_detail"
+    - "junction_detail_historic"
+    - "light_conditions"
+    - "urban_or_rural_area"
+    - "local_authority_highway"
+    - "vehicle_type"
+    - "sex_of_driver"
+    - "age_of_driver"
+    - "generic_make_model"
   o_to_con: 9
   tuoi_toi_thieu: 17
   ma_ksi: [1, 2]
+  ma_muc_do_hop_le: [1, 2, 3]
   cot_trung:
     - "date"
     - "time"
