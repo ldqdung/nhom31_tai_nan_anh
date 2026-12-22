@@ -213,18 +213,24 @@ class BoPhanTichKSI:
         so_dong = gop["n"].unstack(p.cot_anh_sang).reindex(columns=nhan)
         so_ksi= gop["k"].unstack(p.cot_anh_sang).reindex(columns=nhan)
         nd = p.so_chu_so_thap_phan
-        ty_le = (so_ksi / so_dong * 100).where(so_dong >= p.so_dong_toi_thieu).round(nd)
+        ty_le_goc = (so_ksi / so_dong * 100).where(so_dong >= p.so_dong_toi_thieu)
         kq = pd.DataFrame({
             "so_dong_ngay": so_dong[nhan[0]].fillna(0).astype(int),
             "so_dong_dem": so_dong[nhan[1]].fillna(0).astype(int),
-            "ksi_ngay_pct": ty_le[nhan[0]],
-            "ksi_dem_pct": ty_le[nhan[1]],
+            "ksi_ngay_pct": ty_le_goc[nhan[0]].round(nd),
+            "ksi_dem_pct": ty_le_goc[nhan[1]].round(nd),
+            "chenh_lech_diem_pct": (
+                    ty_le_goc[nhan[1]] - ty_le_goc[nhan[0]]
+                ).round(nd),
         })
-        kq["chenh_lech_diem_pct"] = (kq["ksi_dem_pct"] - kq["ksi_ngay_pct"]).round(nd)
         return kq.reset_index()
 
     def tra_loi(self) -> dict[str, object]:
         """Tra loi cau hoi phan tich bang cac con so tong hop.
+
+        'so_dong_phan_tich' la tong so dong cua bang dau vao, gom ca cac dong thieu gia tri; so
+        dong thieu nam rieng o 'so_dong_thieu_du_lieu'.
+        Ty le KSI toan bo khong loai nhan loai duong nao; nhom tuoi, o (tuoi x duong) la cac nhom du so dong toi thieu.
         
         Tra ve: 
             Tu dien 13 khoa: so dong phan tich, so dong thieu, ty le KSI ngay/dem toan bo, chenh lech, va nhom tuoi,
@@ -234,13 +240,13 @@ class BoPhanTichKSI:
             LoiDuAnError: khi thieu du lieu ngay hoac dem, hoac khong co nhom nao du so dong toi thieu.
         """
         p = self._tham_so
-        ngay, dem = self._ty_le_toan_bo()
+        ngay, dem, chenh_lech = self._ty_le_toan_bo()
         ket_qua: dict[str, object] = {
             "so_dong_phan_tich": len(self),
             "so_dong_thieu_du_lieu": self._so_dong_thieu,
             "ksi_ngay_pct": ngay,
             "ksi_dem_pct": dem,
-            "chenh_lech_dem_tru_ngay_diem_pct": round(dem - ngay, p.so_chu_so_thap_phan),
+            "chenh_lech_dem_tru_ngay_diem_pct": chenh_lech,        
         }
         ket_qua.update(self._cuc_tri_theo([p.cot_nhom_tuoi], "nhom_tuoi"))
         ket_qua.update(self._cuc_tri_theo([p.cot_nhom_tuoi, p.cot_loai_duong], "o_tuoi_duong"))
@@ -289,7 +295,8 @@ class BoPhanTichKSI:
             _nhat_ky().info("Loai %d dong thuoc loai duong %s khi nhom theo loai duong", so_loai, p.loai_duong_loai_tru)
         return bang[giu]
                 
-    def _ty_le_toan_bo(self) -> tuple[float, float]:
+    def _ty_le_toan_bo(self) -> tuple[float, float, float]:
+        """Tinh ty le KSI (%) toan bo cho ban ngay va ban dem."""
         p = self._tham_so
         nhan = [p.nhan_ngay, p.nhan_dem]
         bang = self._dong_dung_duoc([p.cot_anh_sang, p.cot_ksi])
@@ -298,9 +305,15 @@ class BoPhanTichKSI:
         if any(n not in ty_le.index for n in nhan):
             raise LoiDuAnError(f"Thieu du lieu cho mot trong hai nhan {nhan}")
         nd = p.so_chu_so_thap_phan
-        return round(float(ty_le[nhan[0]]), nd), round(float(ty_le[nhan[1]]), nd)
+        ngay_goc = float(ty_le[nhan[0]])
+        dem_goc = float(ty_le[nhan[1]])
+        return (
+            round(ngay_goc, nd),
+            round(dem_goc, nd),
+            round(dem_goc - ngay_goc, nd),)
 
     def _cuc_tri_theo(self, theo: list[str], tien_to: str) -> dict[str, object]:
+        """Tim nhom co chenh lech cao nhat va thap nhat theo cac cot nhom."""
         cao, thap = self._cuc_tri(self.ngay_dem_theo(theo))
         return {
             f"{tien_to}_cao_nhat": self._nhan_o(cao, theo),

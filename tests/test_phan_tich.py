@@ -144,7 +144,7 @@ def test_la_ksi_kieu_bool_cho_cung_ket_qua(bang_mau, thu_muc_cau_hinh) -> None:
     bang_bool = bang_mau.astype({"la_ksi": bool})
     assert bang_bool["la_ksi"].dtype == bool
     assert tra_loi_cau_hoi(bang_bool) == tra_loi_cau_hoi(bang_mau)
-    pd.testing_assert_frame_equal(
+    pd.testing.assert_frame_equal(
         tong_hop(bang_bool, ["nhom_tuoi"]), tong_hop(bang_mau, ["nhom_tuoi"])
     )
 
@@ -215,14 +215,25 @@ def test_tra_loi_cau_hoi_dem_dong_thieu_du_lieu(bang_mau, thu_muc_cau_hinh):
     bang_mau.loc[0, "loai_duong"] = None
     assert tra_loi_cau_hoi(bang_mau)["so_dong_thieu_du_lieu"] == 1
 
-def test_tra_loi_cau_hoi_lam_tron_khop_so_hien_thi(thu_muc_cau_hinh):
-    # ngay 1/3=33.33, dem 2/3=66.67: hieu hai so hien thi la 33.34 (khong phai 33.33)
+def test_tra_loi_cau_hoi_lam_tron_tu_so_goc(thu_muc_cau_hinh):
+    # ngay 1/3=33.3333..., dem 2/3=66.6666...: hieu goc = 33.3333... -> 33.33
     dong = ([("A", "Ban ngay", "Don", k) for k in (1, 0, 0)]
             + [("A", "Ban dem", "Don", k) for k in (1, 1, 0)])
     kq = tra_loi_cau_hoi(tao_bang(dong))
-    assert kq["chenh_lech_dem_tru_ngay_diem_pct"] == pytest.approx(33.34)
-    assert kq["chenh_lech_dem_tru_ngay_diem_pct"] == round(
-        kq["ksi_dem_pct"] - kq["ksi_ngay_pct"], 2)
+    assert kq["ksi_ngay_pct"] == pytest.approx(33.33)
+    assert kq["ksi_dem_pct"] == pytest.approx(66.67)
+    assert kq["chenh_lech_dem_tru_ngay_diem_pct"] == pytest.approx(33.33)
+
+def test_ngay_dem_theo_lam_tron_tu_so_goc() -> None:
+    # ngay 1/3=33.3333..., dem 2/3=66.6666...: hieu goc = 33.3333... -> 33.33
+    dong = (
+        [("A", "Ban ngay", "Don", k) for k in (1, 0, 0)]
+        + [("A", "Ban dem", "Don", k) for k in (1, 1, 0)]
+    )
+    bang = BoPhanTichKSI(tao_bang(dong), ThamSoPhanTich(THAM_SO)).ngay_dem_theo(["nhom_tuoi"])
+    assert bang.loc[0, "ksi_ngay_pct"] == pytest.approx(33.33)
+    assert bang.loc[0, "ksi_dem_pct"] == pytest.approx(66.67)
+    assert bang.loc[0, "chenh_lech_diem_pct"] == pytest.approx(33.33)
 
 def test_tra_loi_cau_hoi_khong_co_dong_dem(thu_muc_cau_hinh):
     chi_ngay = tao_bang([("A", "Ban ngay", "Don", 1), ("A", "Ban ngay", "Don", 0)])
@@ -306,12 +317,14 @@ def test_tham_so_phan_tich_thieu_khoa(khoa) -> None:
     with pytest.raises(LoiDuAnError):
         ThamSoPhanTich(thieu)
 
-def test_xuat_bang_ket_qua_ghi_hai_tep_csv(bo_phan_tich, tmp_path):
+def test_xuat_bang_ket_qua_ghi_hai_tep_csv(bo_phan_tich, tmp_path) -> None:
     cac_tep = XuatBangKetQua(bo_phan_tich, tmp_path / "bang").ghi()
-    assert [t.name for t in cac_tep] == ["ksi_theo_nhom_tuoi.csv",
-                                          "ksi_theo_tuoi_va_loai_duong.csv"]
+    assert [t.name for t in cac_tep] == [
+        "ksi_theo_nhom_tuoi.csv",
+        "ksi_theo_tuoi_va_loai_duong.csv",
+    ]
     doc_lai = pd.read_csv(cac_tep[0])
     assert list(doc_lai["nhom_tuoi"]) == ["A", "B"]
     assert doc_lai["chenh_lech_diem_pct"].tolist() == pytest.approx([25.0, -20.0])
-    assert (doc_lai["ksi_dem_pct"] - doc_lai["ksi_ngay_pct"]).round(2).tolist() == \
-        doc_lai["chenh_lech_diem_pct"].tolist()
+    hieu = (doc_lai["ksi_dem_pct"] - doc_lai["ksi_ngay_pct"]).round(2)
+    assert hieu.tolist() == doc_lai["chenh_lech_diem_pct"].tolist()
