@@ -3,14 +3,10 @@
 import logging
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
 from matplotlib.axes import Axes
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.container import BarContainer
 from matplotlib.figure import Figure
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -355,7 +351,7 @@ class BoVeBieuDoKSI:
         duong_dan_ra: str | Path,
         vung_bo_cuc: tuple[float, float, float, float] | None = None,
     ) -> Path:
-        """Can chinh bo cuc, ghi tep PNG voi dpi cau hinh va dong Figure."""
+        """Can chinh bo cuc, ghi tep PNG voi dpi cau hinh."""
         tep_ra = Path(duong_dan_ra)
         try:
             tep_ra.parent.mkdir(parents=True, exist_ok=True)
@@ -368,8 +364,6 @@ class BoVeBieuDoKSI:
             raise LoiDuAnError(
                 f"Khong the ghi tep bieu do '{tep_ra}': {loi}"
             ) from loi
-        finally:
-            plt.close(fig)
         return tep_ra
 
     def ve_ty_le_ksi_theo_nhom_tuoi(
@@ -397,7 +391,8 @@ class BoVeBieuDoKSI:
             giu_du_thu_tu_chuan=True,
         )
 
-        fig, ax = plt.subplots(figsize=(9.0, 5.5))
+        fig = Figure(figsize=(9.0, 5.5))
+        ax = fig.subplots()
         vi_tri = np.arange(len(bang_xoay.index), dtype=float)
         do_rong = 0.36
         gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
@@ -470,7 +465,8 @@ class BoVeBieuDoKSI:
         )
 
         chieu_cao_hinh = max(5.2, 1.8 + 0.65 * len(bang_xoay.index))
-        fig, ax = plt.subplots(figsize=(9.5, chieu_cao_hinh))
+        fig = Figure(figsize=(9.5, chieu_cao_hinh))
+        ax = fig.subplots()
         vi_tri = np.arange(len(bang_xoay.index), dtype=float)
         chieu_cao = 0.36
         gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
@@ -562,7 +558,8 @@ class BoVeBieuDoKSI:
         )
         ma_tran = bang_dem - bang_ngay
 
-        fig, ax = plt.subplots(figsize=(8.6, 5.8))
+        fig = Figure(figsize=(8.6, 5.8))
+        ax = fig.subplots()
         mang_gia_tri = ma_tran.to_numpy(dtype=float)
         co_du_lieu = bool(np.isfinite(mang_gia_tri).any())
         nhan_thanh_mau = (
