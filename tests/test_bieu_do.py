@@ -141,10 +141,10 @@ def test_tinh_bang_ty_le_ksi_khop_tinh_tay() -> None:
     ket_qua = BoVeBieuDoKSI.tinh_bang_ty_le_ksi(df_tinh_tay, ["thoi_diem"])
     tra_cuu = ket_qua.set_index("thoi_diem")
 
-    assert tra_cuu.loc["Ban ngay", "so_vu"] == 4
+    assert tra_cuu.loc["Ban ngay", "so_dong"] == 4
     assert tra_cuu.loc["Ban ngay", "so_ksi"] == 1
     assert tra_cuu.loc["Ban ngay", "ty_le_ksi"] == pytest.approx(25.0)
-    assert tra_cuu.loc["Ban dem", "so_vu"] == 5
+    assert tra_cuu.loc["Ban dem", "so_dong"] == 5
     assert tra_cuu.loc["Ban dem", "so_ksi"] == 2
     assert tra_cuu.loc["Ban dem", "ty_le_ksi"] == pytest.approx(40.0)
 
