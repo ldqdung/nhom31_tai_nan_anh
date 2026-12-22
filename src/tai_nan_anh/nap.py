@@ -26,7 +26,7 @@ def _kiem_tra_cot(
         duong_dan: duong dan toi tep du lieu.
 
     Ngoai le:
-        LoiDuAnError: khi tep thieu cot bat buoc
+        LoiDuAnError: khi tep thieu cot bat buoc.
     """
     cot_thieu = [cot for cot in cot_bat_buoc if cot not in cot_co_san]
 
@@ -93,7 +93,6 @@ class BoNapCsv(BoNapDuLieu):
         Ngoai le:
             LoiDuAnError: khi khoa ghep khong nam trong danh sach cot can doc.
         """
-
         super().__init__(duong_dan)
         if khoa_ghep not in cot_can_doc:
             raise LoiDuAnError(
@@ -114,7 +113,6 @@ class BoNapCsv(BoNapDuLieu):
             LoiDuAnError: khi tep khong ton tai, thieu cot,
             khong doc duoc hoac khong co ban ghi.
         """
-
         logger.info("Bat dau nap du lieu tu %r", self)
 
         self.kiem_tra_ton_tai()
@@ -173,9 +171,18 @@ class BoNapExcel(BoNapDuLieu):
             duong_dan: duong dan toi tep Excel.
             ten_sheet: ten sheet can doc.
             cot_bat_buoc: danh sach cot bat buoc phai co.
-        """
 
+        Ngoai le:
+            LoiDuAnError: khi ten sheet hoac danh sach cot khong hop le.
+        """
         super().__init__(duong_dan)
+
+        if not isinstance(ten_sheet, str) or not ten_sheet.strip():
+            raise LoiDuAnError("Ten sheet phai la chuoi khong rong.")
+
+        if not isinstance(cot_bat_buoc, list) or not cot_bat_buoc:
+            raise LoiDuAnError("Danh sach cot bat buoc phai khong rong.")
+
         self.ten_sheet = ten_sheet
         self.cot_bat_buoc = cot_bat_buoc.copy()
 
@@ -189,7 +196,6 @@ class BoNapExcel(BoNapDuLieu):
             LoiDuAnError: khi tep khong ton tai, khong doc duoc,
             thieu cot bat buoc hoac khong co ban ghi.
         """
-
         logger.info("Bat dau nap du lieu tu %r", self)
 
         self.kiem_tra_ton_tai()
@@ -217,7 +223,6 @@ class BoNapExcel(BoNapDuLieu):
                 f"Sheet '{self.ten_sheet}' trong tep "
                 f"'{self.duong_dan}' khong co ban ghi."
             )
-
         logger.info(
             "Da nap %d dong, %d cot tu sheet '%s' trong tep %s",
             len(bang), len(bang.columns),
@@ -381,7 +386,7 @@ class BoGhepDuLieu:
             thu_muc: thu muc chua hai tep CSV neu duoc chi dinh.
 
         Tra ve:
-             BoGhepDuLieu da duoc khoi tao voi hai bo nap CSV.
+            BoGhepDuLieu da duoc khoi tao voi hai bo nap CSV.
 
         Ngoai le:
             LoiDuAnError: khi cau hinh khong hop le
@@ -415,6 +420,40 @@ class BoGhepDuLieu:
             BoNapCsv(tep_vu, cot_vu, khoa),
             khoa,
         )
+
+    @classmethod
+    def tu_duong_dan(cls, duong_dan: str | Path) -> "BoGhepDuLieu":
+        """Tao bo ghep du lieu tu tep YAML hoac thu muc CSV.
+
+        Tham so:
+            duong_dan: duong dan tep YAML hoac thu muc chua hai CSV.
+
+        Tra ve:
+            BoGhepDuLieu da duoc khoi tao.
+
+        Ngoai le:
+            LoiDuAnError: khi duong dan hoac cau hinh khong hop le.
+        """
+        nguon = Path(duong_dan)
+
+        try:
+            if nguon.is_dir():
+                tep_yaml = Path(__file__).resolve().parents[2] / "cau_hinh.yaml"
+                cau_hinh = CauHinhDuAn(tep_yaml)
+                return cls.tu_cau_hinh(cau_hinh, thu_muc=nguon)
+
+            elif nguon.suffix.lower() in {".yaml", ".yml"}:
+                return cls.tu_cau_hinh(CauHinhDuAn(nguon))
+
+            else:
+                raise LoiDuAnError(
+                    f"Can duong dan tep YAML hoac thu muc chua hai CSV: {nguon}"
+                )
+
+        except (OSError, UnicodeError) as loi:
+            raise LoiDuAnError(
+                f"Khong the doc nguon '{nguon}': {loi}"
+            ) from loi
 
     def __repr__(self) -> str:
         """Bieu dien bo ghep du lieu de ghi nhat ky.
@@ -599,25 +638,4 @@ def nap_du_lieu(duong_dan: str | Path) -> pd.DataFrame:
     Ngoai le:
         LoiDuAnError: khi duong dan, cau hinh, tep nguon hoac khoa ghep sai.
     """
-    nguon = Path(duong_dan)
-
-    try:
-        if nguon.is_dir():
-            tep_yaml = Path(__file__).resolve().parents[2] / "cau_hinh.yaml"
-            cau_hinh = CauHinhDuAn(tep_yaml)
-            bo_ghep = BoGhepDuLieu.tu_cau_hinh(cau_hinh, thu_muc=nguon)
-
-        elif nguon.suffix.lower() in {".yaml", ".yml"}:
-            bo_ghep = BoGhepDuLieu.tu_cau_hinh(CauHinhDuAn(nguon))
-
-        else:
-            raise LoiDuAnError(
-                f"Can duong dan tep YAML hoac thu muc chua hai CSV: {nguon}"
-            )
-
-    except (OSError, UnicodeError) as loi:
-        raise LoiDuAnError(
-            f"Khong the doc nguon '{nguon}': {loi}"
-        ) from loi
-
-    return bo_ghep.ghep()
+    return BoGhepDuLieu.tu_duong_dan(duong_dan).ghep()

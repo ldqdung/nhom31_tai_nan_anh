@@ -37,7 +37,7 @@ def ghi_csv(tep: Path, cot: list[str], dong: list[list[object]]) -> None:
 
 @pytest.fixture
 def thu_muc_mau(tmp_path: Path) -> Path:
-    """Sao cheo hai CSV mau vao thu muc tam."""
+    """Sao chep hai CSV mau vao thu muc tam."""
     for ten in ("collision_mau.csv", "vehicle_mau.csv"):
         shutil.copy2(MAU / ten, tmp_path)
     return tmp_path
@@ -282,7 +282,7 @@ def test_nap_du_lieu_csv_trung_ten_cot(cau_hinh_tam: Path) -> None:
 
 
 # =================================================
-# NHOM 4: BO NAP CSV
+# NHOM 4: BO NAP EXCEL
 # =================================================
 def test_bo_nap_excel_doc_thanh_cong() -> None:
     """Doc dung sheet Data Guide mau va giu cac cot."""
@@ -319,3 +319,23 @@ def test_bo_nap_excel_tep_loi(tmp_path: Path, tinh_huong: str) -> None:
 
     with pytest.raises(LoiDuAnError, match=thong_bao):
         BoNapExcel(tep, ten_sheet, cot).nap()
+
+@pytest.mark.parametrize("ten_sheet", ["", "   "])
+def test_bo_nap_excel_ten_sheet_rong(ten_sheet: str) -> None:
+    """Bao loi khi ten sheet rong hoac chi co khoang trang."""
+    with pytest.raises(LoiDuAnError, match="Ten sheet"):
+        BoNapExcel(
+            MAU / "data_guide_mau.xlsx",
+            ten_sheet,
+            COT_GUIDE,
+        )
+
+
+def test_bo_nap_excel_danh_sach_cot_rong() -> None:
+    """Bao loi khi danh sach cot bat buoc rong."""
+    with pytest.raises(LoiDuAnError, match="Danh sach cot bat buoc"):
+        BoNapExcel(
+            MAU / "data_guide_mau.xlsx",
+            "2024_code_list",
+            [],
+        )
