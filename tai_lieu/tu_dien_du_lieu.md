@@ -9,7 +9,7 @@ Phạm vi mô tả bao gồm 16 cột được lựa chọn từ bảng Collisio
 **Nguồn dữ liệu:**
 
 - [Road Safety Open Data – Department for Transport (DfT)](https://www.gov.uk/government/statistical-data-sets/road-safety-open-data).
-- Giấy phép: UK Open Government Licence (OGL).
+- Giấy phép: [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
 **Tài liệu tham chiếu:**
 
@@ -228,6 +228,8 @@ Quy tắc ánh xạ được xác định bởi `ma_ngay_dem`. Việc phân lo�
 
 Quy tắc ánh xạ được xác định bởi `ma_loai_duong`. Mã 12 hợp lệ theo Data Guide nhưng không thuộc danh mục ánh xạ của dự án.
 
+Mã 9 (`Khong xac dinh`) được giữ lại sau làm sạch nhưng không thuộc danh sách `loai_duong_chinh_heatmap`. Biểu đồ nhiệt chỉ sử dụng ba loại đường chính: `Duong hai chieu don`, `Duong doi` và `Vong xuyen`.
+
 ### 6.4. Loại phương tiện (`vehicle_type`)
 
 | Mã | Nhãn Data Guide | Nhãn tiếng Việt | Trạng thái | Giữ lại? |
@@ -270,13 +272,15 @@ Trong phạm vi nghiên cứu, ô tô con được quy ước là phương tiệ
 
 | Khoảng phân nhóm | Tuổi nguyên tương ứng | Giá trị của `nhom_tuoi` |
 |---|---|---|
-| (16, 24] | 17–24 | `17-24` |
+| [16, 24] | 17–24 | `17-24` |
 | (24, 34] | 25–34 | `25-34` |
 | (34, 49] | 35–49 | `35-49` |
 | (49, 64] | 50–64 | `50-64` |
 | (64, 120] | 65–120 | `65+` |
 
-Các khoảng được xác định theo quy tắc mở bên trái và đóng bên phải, dựa trên `moc_nhom_tuoi` và `nhan_nhom_tuoi`. Nhãn "65+" có giới hạn trên là 120 tuổi trong phạm vi nghiên cứu.
+Các khoảng được xác định theo quy tắc mở bên trái và đóng bên phải, ngoại trừ khoảng đầu tiên đóng cả hai đầu, dựa trên `moc_nhom_tuoi` và `nhan_nhom_tuoi`.
+
+Do dữ liệu đã được lọc theo `tuoi_toi_thieu = 17`, nhóm đầu tiên thực tế chỉ gồm các tài xế từ 17 đến 24 tuổi. Nhãn "65+" có giới hạn trên là 120 tuổi trong phạm vi nghiên cứu.
 
 ### 6.6. Giới tính tài xế (`sex_of_driver`)
 
