@@ -181,7 +181,7 @@ class BoVeBieuDoKSI:
             cot_nhom: danh sach ten cot dung de gom nhom.
 
         Tra ve:
-            Bang gom cac cot trong cot_nhom va so_vu, so_ksi, ty_le_ksi.
+            Bang gom cac cot trong cot_nhom va so_dong, so_ksi, ty_le_ksi.
 
         Ngoai le:
             LoiDuAnError: khi thieu cot, df rong hoac cot la_ksi sai dinh dang.
@@ -210,16 +210,16 @@ class BoVeBieuDoKSI:
 
         tong_hop = (
             ban_sao.groupby(cot_nhom, observed=True, dropna=True)["_la_ksi_so"]
-            .agg(so_vu="count", so_ksi="sum")
+            .agg(so_dong="count", so_ksi="sum")
             .reset_index()
         )
-        tong_hop["so_vu"] = tong_hop["so_vu"].astype("int64")
+        tong_hop["so_dong"] = tong_hop["so_dong"].astype("int64")
         tong_hop["so_ksi"] = tong_hop["so_ksi"].astype("int64")
-        so_vu_arr = tong_hop["so_vu"].to_numpy(dtype=float)
+        so_dong_arr = tong_hop["so_dong"].to_numpy(dtype=float)
         so_ksi_arr = tong_hop["so_ksi"].to_numpy(dtype=float)
         tong_hop["ty_le_ksi"] = np.where(
-            so_vu_arr > 0,
-            (so_ksi_arr / so_vu_arr) * 100.0,
+            so_dong_arr > 0,
+            (so_ksi_arr / so_dong_arr) * 100.0,
             np.nan,
         )
         return tong_hop
@@ -341,6 +341,54 @@ class BoVeBieuDoKSI:
             )
         return [str(muc) for muc in ds_duong]
 
+    def _lay_loai_duong_loai_tru(self) -> list[str]:
+        """Lay danh sach loai duong can loai tru khoi bieu do 2.
+
+        Uu tien doc khoa 'loai_duong_loai_tru' trong muc 'phan_tich',
+        sau do den muc 'bieu_do' trong cau_hinh.yaml. Neu khong khai
+        bao thi mac dinh loai tru ["Khong xac dinh"].
+
+        Tra ve:
+            Danh sach ten loai duong da cat khoang trang.
+
+        Ngoai le:
+            LoiDuAnError: khi khoa 'loai_duong_loai_tru' khong phai
+                danh sach (list hoac tuple).
+        """
+        du_lieu_cfg = self._cau_hinh.du_lieu
+        danh_sach_tho = None
+
+        muc_phan_tich = du_lieu_cfg.get("phan_tich")
+        if (
+            isinstance(muc_phan_tich, dict)
+            and muc_phan_tich.get("loai_duong_loai_tru") is not None
+        ):
+            danh_sach_tho = muc_phan_tich["loai_duong_loai_tru"]
+        else:
+            muc_bieu_do = du_lieu_cfg.get("bieu_do")
+            if (
+                isinstance(muc_bieu_do, dict)
+                and "loai_duong_loai_tru" in muc_bieu_do
+            ):
+                danh_sach_tho = muc_bieu_do["loai_duong_loai_tru"]
+
+        if danh_sach_tho is None:
+            return ["Khong xac dinh"]
+
+        if isinstance(danh_sach_tho, str) or not isinstance(
+            danh_sach_tho, (list, tuple)
+        ):
+            raise LoiDuAnError(
+                "Khoa 'loai_duong_loai_tru' phai la danh sach chuoi."
+            )
+
+        ket_qua: list[str] = []
+        for phan_tu in danh_sach_tho:
+            ten_loai = str(phan_tu).strip()
+            if ten_loai:
+                ket_qua.append(ten_loai)
+        return ket_qua
+
     @staticmethod
     def _gioi_han_truc_ty_le(mang_gia_tri: np.ndarray) -> float:
         """Tinh nguong tren hop le cho truc ty le (%) bat dau tu 0."""
@@ -357,35 +405,39 @@ class BoVeBieuDoKSI:
         ax: Axes,
         cac_cot: BarContainer,
         mang_gia_tri: np.ndarray,
+        mang_so_dong: np.ndarray,
         cot_doc: bool,
     ) -> None:
-        """Ghi nhan ty le (%) len tung cot hop le cua bieu do."""
-        for thanh, gia_tri in zip(cac_cot, mang_gia_tri):
-            if not np.isfinite(gia_tri):
-                continue
+        """Ghi nhan ty le (%) kem co mau n hoac n/a len tung cot."""
+        for thanh, gia_tri, so_n in zip(cac_cot, mang_gia_tri, mang_so_dong):
+            if np.isfinite(gia_tri) and np.isfinite(so_n):
+                nhan = f"{gia_tri:.1f}% (n={int(so_n)})"
+            else:
+                nhan = "n/a"
+
             if cot_doc:
                 diem_neo = (
                     thanh.get_x() + thanh.get_width() / 2.0,
-                    thanh.get_height(),
+                    max(thanh.get_height(), 0.0),
                 )
                 lech = (0, 3)
                 can_ngang, can_doc = "center", "bottom"
             else:
                 diem_neo = (
-                    thanh.get_width(),
+                    max(thanh.get_width(), 0.0),
                     thanh.get_y() + thanh.get_height() / 2.0,
                 )
                 lech = (4, 0)
                 can_ngang, can_doc = "left", "center"
 
             ax.annotate(
-                f"{gia_tri:.1f}%",
+                nhan,
                 xy=diem_neo,
                 xytext=lech,
                 textcoords="offset points",
                 ha=can_ngang,
                 va=can_doc,
-                fontsize=8.5,
+                fontsize=8.0,
             )
 
     def _chuan_bi_bang_so_sanh(
@@ -394,14 +446,20 @@ class BoVeBieuDoKSI:
         cot_nhom: str,
         thu_tu_chuan: list[str],
         giu_du_thu_tu_chuan: bool,
-    ) -> tuple[pd.DataFrame, str, str]:
-        """Tong hop va xoay bang ty le KSI theo nhom va thoi diem Ngay/Dem."""
+    ) -> tuple[pd.DataFrame, pd.DataFrame, str, str]:
+        """Tong hop va xoay bang ty le KSI va so_dong theo nhom va thoi diem."""
         nhan_ngay, nhan_dem = self._lay_cap_nhan_ngay_dem()
         bang_ty_le = self.tinh_bang_ty_le_ksi(df, [cot_nhom, "thoi_diem"])
+
         bang_xoay = bang_ty_le.pivot(
             index=cot_nhom,
             columns="thoi_diem",
             values="ty_le_ksi",
+        )
+        bang_so_dong_xoay = bang_ty_le.pivot(
+            index=cot_nhom,
+            columns="thoi_diem",
+            values="so_dong",
         )
 
         cac_chi_muc = [str(muc) for muc in bang_xoay.index]
@@ -410,12 +468,18 @@ class BoVeBieuDoKSI:
         else:
             hang_chuan = [muc for muc in thu_tu_chuan if muc in cac_chi_muc]
         hang_bo_sung = [muc for muc in cac_chi_muc if muc not in hang_chuan]
+        thu_tu_hang = [*hang_chuan, *hang_bo_sung]
+        thu_tu_cot = [nhan_ngay, nhan_dem]
 
         bang_ket_qua = bang_xoay.reindex(
-            index=[*hang_chuan, *hang_bo_sung],
-            columns=[nhan_ngay, nhan_dem],
+            index=thu_tu_hang,
+            columns=thu_tu_cot,
         ).astype("float64")
-        return bang_ket_qua, nhan_ngay, nhan_dem
+        bang_so_dong = bang_so_dong_xoay.reindex(
+            index=thu_tu_hang,
+            columns=thu_tu_cot,
+        ).astype("float64")
+        return bang_ket_qua, bang_so_dong, nhan_ngay, nhan_dem
 
     def _luu_hinh(
         self,
@@ -456,11 +520,13 @@ class BoVeBieuDoKSI:
             LoiDuAnError: khi du lieu khong hop le hoac khong ghi duoc tep.
         """
         self.kiem_tra_du_lieu(df)
-        bang_xoay, nhan_ngay, nhan_dem = self._chuan_bi_bang_so_sanh(
-            df,
-            cot_nhom="nhom_tuoi",
-            thu_tu_chuan=self._lay_nhan_nhom_tuoi(),
-            giu_du_thu_tu_chuan=True,
+        bang_xoay, bang_so_dong, nhan_ngay, nhan_dem = (
+            self._chuan_bi_bang_so_sanh(
+                df,
+                cot_nhom="nhom_tuoi",
+                thu_tu_chuan=self._lay_nhan_nhom_tuoi(),
+                giu_du_thu_tu_chuan=True,
+            )
         )
 
         fig = Figure(figsize=(9.0, 5.5))
@@ -469,6 +535,8 @@ class BoVeBieuDoKSI:
         do_rong = 0.36
         gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
         gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
+        so_dong_ngay = bang_so_dong[nhan_ngay].to_numpy(dtype=float)
+        so_dong_dem = bang_so_dong[nhan_dem].to_numpy(dtype=float)
 
         cot_ngay = ax.bar(
             vi_tri - do_rong / 2.0,
@@ -488,9 +556,13 @@ class BoVeBieuDoKSI:
             linewidth=0.5,
             label=nhan_dem,
         )
-        self._gan_nhan_cot(ax, cot_ngay, gia_tri_ngay, cot_doc=True)
-        self._gan_nhan_cot(ax, cot_dem, gia_tri_dem, cot_doc=True)
-
+        self._gan_nhan_cot(
+            ax, cot_ngay, gia_tri_ngay, so_dong_ngay, cot_doc=True
+        )
+        self._gan_nhan_cot(
+            ax, cot_dem, gia_tri_dem, so_dong_dem, cot_doc=True
+        )
+        
         y_max = self._gioi_han_truc_ty_le(
             np.concatenate([gia_tri_ngay, gia_tri_dem])
         )
@@ -529,11 +601,36 @@ class BoVeBieuDoKSI:
             LoiDuAnError: khi du lieu khong hop le hoac khong ghi duoc tep.
         """
         self.kiem_tra_du_lieu(df)
-        bang_xoay, nhan_ngay, nhan_dem = self._chuan_bi_bang_so_sanh(
-            df,
-            cot_nhom="loai_duong",
-            thu_tu_chuan=self._lay_danh_sach_loai_duong(),
-            giu_du_thu_tu_chuan=False,
+        loai_tru = self._lay_loai_duong_loai_tru()
+        so_dong_truoc = len(df)
+        loai_tru_chuan = {
+            muc.strip().casefold()
+            for muc in loai_tru
+            if muc.strip()
+        }
+        cot_loai_duong_chuan = (
+            df["loai_duong"].astype("string").str.strip().str.casefold()
+        )
+        df_loc = df[~cot_loai_duong_chuan.isin(loai_tru_chuan)].copy()
+        so_dong_bi_loai = so_dong_truoc - len(df_loc)
+        if so_dong_bi_loai > 0:
+            self._logger.info(
+                "Bieu do 2: da loai %d dong thuoc loai_duong_loai_tru=%s",
+                so_dong_bi_loai,
+                loai_tru,
+            )
+        if df_loc.empty:
+            raise LoiDuAnError(
+                "Khong con du lieu hop le sau khi loai tru loai duong: "
+                f"{loai_tru}."
+            )
+        bang_xoay, bang_so_dong, nhan_ngay, nhan_dem = (
+            self._chuan_bi_bang_so_sanh(
+                df_loc,
+                cot_nhom="loai_duong",
+                thu_tu_chuan=self._lay_danh_sach_loai_duong(),
+                giu_du_thu_tu_chuan=False,
+            )
         )
 
         chieu_cao_hinh = max(5.2, 1.8 + 0.65 * len(bang_xoay.index))
@@ -543,6 +640,8 @@ class BoVeBieuDoKSI:
         chieu_cao = 0.36
         gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
         gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
+        so_dong_ngay = bang_so_dong[nhan_ngay].to_numpy(dtype=float)
+        so_dong_dem = bang_so_dong[nhan_dem].to_numpy(dtype=float)
 
         cot_ngay = ax.barh(
             vi_tri - chieu_cao / 2.0,
@@ -562,8 +661,12 @@ class BoVeBieuDoKSI:
             linewidth=0.5,
             label=nhan_dem,
         )
-        self._gan_nhan_cot(ax, cot_ngay, gia_tri_ngay, cot_doc=False)
-        self._gan_nhan_cot(ax, cot_dem, gia_tri_dem, cot_doc=False)
+        self._gan_nhan_cot(
+            ax, cot_ngay, gia_tri_ngay, so_dong_ngay, cot_doc=False
+        )
+        self._gan_nhan_cot(
+            ax, cot_dem, gia_tri_dem, so_dong_dem, cot_doc=False
+        )
 
         x_max = self._gioi_han_truc_ty_le(
             np.concatenate([gia_tri_ngay, gia_tri_dem])
@@ -644,7 +747,6 @@ class BoVeBieuDoKSI:
                 ma_tran,
                 ax=ax,
                 cmap=BANG_MAU_HEATMAP,
-                center=0.0,
                 vmin=-bien,
                 vmax=bien,
                 annot=True,
@@ -660,7 +762,6 @@ class BoVeBieuDoKSI:
                 ma_tran.fillna(0.0),
                 ax=ax,
                 cmap=BANG_MAU_HEATMAP,
-                center=0.0,
                 vmin=-1.0,
                 vmax=1.0,
                 annot=False,
