@@ -320,6 +320,7 @@ def test_bo_nap_excel_tep_loi(tmp_path: Path, tinh_huong: str) -> None:
     with pytest.raises(LoiDuAnError, match=thong_bao):
         BoNapExcel(tep, ten_sheet, cot).nap()
 
+
 @pytest.mark.parametrize("ten_sheet", ["", "   "])
 def test_bo_nap_excel_ten_sheet_rong(ten_sheet: str) -> None:
     """Bao loi khi ten sheet rong hoac chi co khoang trang."""
