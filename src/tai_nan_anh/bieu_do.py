@@ -70,12 +70,12 @@ class BoVeBieuDoKSI:
         """Bieu dien chuoi cua bo ve bieu do phuc vu ghi nhat ky.
 
         Tra ve:
-            Chuoi mo ta ten lop, dpi va thu muc goc cau hinh.
+            Chuoi mo ta ten lop, ten tep cau hinh va dpi.
         """
         return (
-            f"{self.__class__.__name__}("
-            f"dpi={self.dpi}, "
-            f"thu_muc_goc={self._cau_hinh.thu_muc_goc!r})"
+            f"{type(self).__name__}("
+            f"cau_hinh={self._cau_hinh.duong_dan_yaml.name!r}, "
+            f"dpi={self.dpi})"
         )
 
     @property
@@ -234,20 +234,92 @@ class BoVeBieuDoKSI:
         return [str(muc) for muc in nhan]
 
     def _lay_cap_nhan_ngay_dem(self) -> tuple[str, str]:
-        """Lay nhan ban ngay va ban dem theo thu tu trong cau_hinh.yaml."""
-        ma_ngay_dem = self._cau_hinh.lam_sach.get("ma_ngay_dem")
-        if not isinstance(ma_ngay_dem, dict) or not ma_ngay_dem:
+        """Lay cap nhan ban ngay va ban dem de tinh chenh lech KSI.
+
+        Uu tien doc hai khoa 'nhan_ngay' va 'nhan_dem' trong muc
+        'phan_tich' cua cau_hinh.yaml. Neu khong co thi du phong doc
+        tu 'lam_sach.ma_ngay_dem', co dinh ma 1 la ban ngay va chon
+        nhan khac dau tien lam ban dem (khong bi dao dau ngay/dem khi
+        doi thu tu dong YAML).
+
+        Tra ve:
+            Bo hai chuoi (nhan_ngay, nhan_dem) da cat khoang trang.
+
+        Ngoai le:
+            LoiDuAnError: khi thieu muc cau hinh, sai kieu du lieu,
+                thieu ma 1, nhan rong hoac hai nhan trung nhau.
+        """
+        du_lieu_cfg = self._cau_hinh.du_lieu
+        muc_phan_tich = du_lieu_cfg.get("phan_tich")
+        if isinstance(muc_phan_tich, dict):
+            nhan_ngay = muc_phan_tich.get("nhan_ngay")
+            nhan_dem = muc_phan_tich.get("nhan_dem")
+            if nhan_ngay is not None or nhan_dem is not None:
+                if (
+                    not isinstance(nhan_ngay, str)
+                    or not isinstance(nhan_dem, str)
+                ):
+                    raise LoiDuAnError(
+                        "Hai khoa 'phan_tich.nhan_ngay' va "
+                        "'phan_tich.nhan_dem' phai la chuoi."
+                    )
+                nhan_ngay_sach = nhan_ngay.strip()
+                nhan_dem_sach = nhan_dem.strip()
+                if (
+                    not nhan_ngay_sach
+                    or not nhan_dem_sach
+                    or nhan_ngay_sach == nhan_dem_sach
+                ):
+                    raise LoiDuAnError(
+                        "Gia tri 'phan_tich.nhan_ngay' va "
+                        "'phan_tich.nhan_dem' khong hop le."
+                    )
+                return (nhan_ngay_sach, nhan_dem_sach)
+        muc_lam_sach = du_lieu_cfg.get("lam_sach")
+        if not isinstance(muc_lam_sach, dict):
             raise LoiDuAnError(
-                "Thieu anh xa 'ma_ngay_dem' trong cau_hinh.yaml."
+                "Thieu muc 'lam_sach' hoac 'phan_tich' trong cau hinh."
             )
-        nhan_duy_nhat = list(
-            dict.fromkeys(str(gia_tri) for gia_tri in ma_ngay_dem.values())
-        )
-        if len(nhan_duy_nhat) != 2:
+
+        ma_ngay_dem = muc_lam_sach.get("ma_ngay_dem")
+        if not isinstance(ma_ngay_dem, dict):
             raise LoiDuAnError(
-                "Muc 'ma_ngay_dem' trong cau_hinh.yaml phai co dung 2 nhan."
+                "Thieu muc 'lam_sach.ma_ngay_dem' trong cau hinh."
             )
-        return nhan_duy_nhat[0], nhan_duy_nhat[1]
+
+        if 1 in ma_ngay_dem:
+            gia_tri_ngay = ma_ngay_dem[1]
+        elif "1" in ma_ngay_dem:
+            gia_tri_ngay = ma_ngay_dem["1"]
+        else:
+            raise LoiDuAnError(
+                "Thieu ma ngay (1) trong 'lam_sach.ma_ngay_dem'."
+            )
+
+        if gia_tri_ngay is None:
+            raise LoiDuAnError(
+                "Nhan ban ngay (ma 1) trong 'lam_sach.ma_ngay_dem' bi rong."
+            )
+        nhan_ngay_du_phong = str(gia_tri_ngay).strip()
+        if not nhan_ngay_du_phong:
+            raise LoiDuAnError(
+                "Nhan ban ngay (ma 1) trong 'lam_sach.ma_ngay_dem' dang rong."
+            )
+
+        nhan_dem_du_phong = ""
+        for ma, nhan in ma_ngay_dem.items():
+            if str(ma) != "1" and nhan is not None:
+                nhan_chuoi = str(nhan).strip()
+                if nhan_chuoi and nhan_chuoi != nhan_ngay_du_phong:
+                    nhan_dem_du_phong = nhan_chuoi
+                    break
+
+        if not nhan_dem_du_phong:
+            raise LoiDuAnError(
+                "Thieu nhan ban dem khac ban ngay trong "
+                "'lam_sach.ma_ngay_dem'."
+            )
+        return (nhan_ngay_du_phong, nhan_dem_du_phong)
 
     def _lay_danh_sach_loai_duong(self) -> list[str]:
         """Lay thu tu cac nhan loai duong tu cau_hinh.yaml."""
