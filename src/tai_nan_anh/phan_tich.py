@@ -111,7 +111,7 @@ class ThamSoPhanTich:
     def tu_cau_hinh(cls, cau_hinh: CauHinhDuAn) -> ThamSoPhanTich:
         """Tao doi tuong tu muc 'phan_tich' cua cau hinh du an.
 
-        Tham so: 
+        Tham so:
             cau_hinh: doi tuong CauHinhDuAn da doc tu cau_hinh.yaml.
 
         Tra ve:
@@ -159,7 +159,7 @@ class BoPhanTichKSI:
 
     @classmethod
     def tu_cau_hinh(
-        cls, df: pd.DataFrame, 
+        cls, df: pd.DataFrame,
         cau_hinh: CauHinhDuAn | None = None,
     ) -> BoPhanTichKSI:
         """Tao doi tuong tu cau hinh du an (mac dinh doc cau_hinh.yaml o thu muc chay).
@@ -191,7 +191,7 @@ class BoPhanTichKSI:
     def so_dong_thieu_du_lieu(self) -> int:
         """So dong thieu gia tri o it nhat mot trong bon cot bat buoc.
 
-        Tra ve: 
+        Tra ve:
             So nguyen khong am.
         """
         return self._so_dong_thieu
@@ -212,7 +212,7 @@ class BoPhanTichKSI:
             theo: danh sach ten cot dung de nhom.
 
         Tra ve:
-            Bang moi, moi dong la mot nhom, gom cac cot so_dong, so_ksi, ty_le_ksi_pct.    
+            Bang moi, moi dong la mot nhom, gom cac cot so_dong, so_ksi, ty_le_ksi_pct.
 
         Ngoai le:
             LoiDuAnError: khi 'theo' rong hoac co cot khong ton tai trong bang.
@@ -223,23 +223,25 @@ class BoPhanTichKSI:
         gop = bang.groupby(theo, observed=True)[p.cot_ksi].agg(so_dong="count", so_ksi="sum")
         gop["ty_le_ksi_pct"] = (gop["so_ksi"] / gop["so_dong"] * 100).round(p.so_chu_so_thap_phan)
         return gop.reset_index()
-    
+
     def ngay_dem_theo(self, theo: list[str]) -> pd.DataFrame:
         """Tinh ty le KSI ban ngay, ban dem va chenh lech (dem tru ngay) theo nhom.
 
         O co it dong hon 'so_dong_toi_thieu' o ngay hoac dem bi bo trong (NaN).
-        Chenh lech tinh tu ty le chua lam tron roi moi lam tron ket qua cuoi de tranh cong don sai so.
-        Khi 'theo' co cot loai duong, cac nhan trong 'loai_duong_loai_tru' bi loai truoc khi tinh; nhom theo cac cot khac thi giu nguyen.
+        Chenh lech tinh tu ty le chua lam tron roi moi lam tron ket qua cuoi de tranh
+        cong don sai so.
+        Khi 'theo' co cot loai duong, cac nhan trong 'loai_duong_loai_tru' bi loai
+        truoc khi tinh; nhom theo cac cot khac thi giu nguyen.
 
         Tham so:
             theo: danh sach ten cot dung de nhom (khong chua cot anh sang).
 
         Tra ve:
-            Bang moi, moi dong la mot nhom, gom so_dong_ngay, so_dong_dem, 
+            Bang moi, moi dong la mot nhom, gom so_dong_ngay, so_dong_dem,
             ksi_ngay_pct, ksi_dem_pct, chenh_lech_diem_pct (diem phan tram).
 
         Ngoai le:
-            LoiDuAnError: khi 'theo' khong hop le hoac khong co dong ngay/dem nao. 
+            LoiDuAnError: khi 'theo' khong hop le hoac khong co dong ngay/dem nao.
         """
         self._kiem_tra_cot_nhom(theo)
         p = self._tham_so
@@ -252,7 +254,9 @@ class BoPhanTichKSI:
             raise LoiDuAnError(f"Khong co dong nao co {p.cot_anh_sang} thuoc {nhan}")
         bang = self._bo_loai_duong_loai_tru(bang, theo)
         if bang.empty:
-            raise LoiDuAnError(f"Khong con dong nao sau khi loai cac loai duong {p.loai_duong_loai_tru}")
+            raise LoiDuAnError(
+                f"Khong con dong nao sau khi loai cac loai duong {p.loai_duong_loai_tru}"
+            )
         nhom = bang.groupby(theo + [p.cot_anh_sang], observed=True)[p.cot_ksi]
         gop = nhom.agg(n="count", k="sum")
         so_dong = gop["n"].unstack(p.cot_anh_sang).reindex(columns=nhan)
@@ -277,14 +281,16 @@ class BoPhanTichKSI:
 
         'so_dong_phan_tich' la tong so dong cua bang dau vao, gom ca cac dong thieu gia tri; so
         dong thieu nam rieng o 'so_dong_thieu_du_lieu'.
-        Ty le KSI toan bo khong loai nhan loai duong nao; nhom tuoi, o (tuoi x duong) la cac nhom du so dong toi thieu.
-        
-        Tra ve: 
-            Tu dien 13 khoa: so dong phan tich, so dong thieu, ty le KSI ngay/dem toan bo, chenh lech, va nhom tuoi,
-            o (tuoi x loai duong) co chenh lech cao nhat, thap nhat.
+        Ty le KSI toan bo khong loai nhan loai duong nao;
+        nhom tuoi, o (tuoi x duong) la cac nhom du so dong toi thieu.
+
+        Tra ve:
+            Tu dien 13 khoa: so dong phan tich, so dong thieu, ty le KSI ngay/dem
+            toan bo, chenh lech, va nhom tuoi, o (tuoi x loai duong) co chenh lech
+            cao nhat, thap nhat.
 
         Ngoai le:
-            LoiDuAnError: khi thieu du lieu ngay hoac dem, hoac khong co nhom nao du 
+            LoiDuAnError: khi thieu du lieu ngay hoac dem, hoac khong co nhom nao du
             so dong toi thieu.
         """
         p = self._tham_so
@@ -344,8 +350,8 @@ class BoPhanTichKSI:
         so_loai = int((~giu).sum())
         if so_loai:
             _nhat_ky().info(
-                "Loai %d dong thuoc loai duong %s khi nhom theo loai duong", 
-                so_loai, 
+                "Loai %d dong thuoc loai duong %s khi nhom theo loai duong",
+                so_loai,
                 p.loai_duong_loai_tru,
             )
         return bang[giu]
@@ -397,7 +403,7 @@ class BoPhanTichKSI:
 class XuatBangKetQua:
     """Ghi hai bang ket qua cua BoPhanTichKSI ra tep CSV UTF-8.
 
-    Tham so: 
+    Tham so:
         bo_phan_tich: doi tuong BoPhanTichKSI cung cap hai bang can ghi.
         thu_muc_ra: thu muc se chua hai tep CSV (duoc tao neu chua co).
     """
@@ -455,13 +461,13 @@ def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
 
 def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
     """Tra loi cau hoi phan tich bang cac con so cu the.
-    Tham so: 
+    Tham so:
         df: bang du lieu da lam sach.
-    
+
     Tra ve:
-        Tu dien cac con so: ty le KSI ngay/dem, chenh lech, nhom tuoi va o 
+        Tu dien cac con so: ty le KSI ngay/dem, chenh lech, nhom tuoi va o
         (tuoi x loai duong) co chenh lech cao nhat, thap nhat.
-    
+
     Ngoai le:
         LoiDuAnError: khi bang rong, thieu cot hoac khong du du lieu so sanh.
     """
