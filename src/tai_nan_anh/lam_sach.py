@@ -689,7 +689,7 @@ def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
     Ngoai le:
         LoiDuAnError: khi bang rong, thieu cot bat buoc hoac cot toan thieu.
     """
-    return BoLamSachDuLieu.lam_sach(df)
+    return BoLamSachDuLieu.tu_cau_hinh_mac_dinh().lam_sach(df)
 
 
 def thong_ke_lam_sach(
