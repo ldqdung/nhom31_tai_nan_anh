@@ -73,3 +73,16 @@ lam_sach:
 
 bieu_do:
   dpi: 150
+
+phan_tich:
+  cot_ksi: la_ksi
+  cot_nhom_tuoi: nhom_tuoi
+  cot_anh_sang: thoi_diem
+  cot_loai_duong: loai_duong
+  nhan_ngay: Ban ngay
+  nhan_dem: Ban dem
+  so_dong_toi_thieu: 30
+  so_chu_so_thap_phan: 2
+  ten_bang_nhom_tuoi: ksi_theo_nhom_tuoi.csv
+  ten_bang_tuoi_loai_duong: ksi_theo_tuoi_va_loai_duong.csv
+  loai_duong_loai_tru: ["Khong xac dinh"]
