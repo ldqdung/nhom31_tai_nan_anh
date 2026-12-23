@@ -263,7 +263,8 @@ def _chay_lam_sach(
 
     if so_dong_sach > so_dong_tho:
         raise LoiDuAnError(
-            f"So dong sau lam sach ({so_dong_sach}) lon hon so dong tho ({so_dong_tho})."
+            f"So dong sau lam sach ({so_dong_sach}) lon hon "
+            f"so dong tho ({so_dong_tho})."
         )
 
     so_dong_bi_loai = so_dong_tho - so_dong_sach
@@ -325,7 +326,7 @@ def _ghi_tom_tat(
         _duong_dan_tuong_doi(tep_tom_tat, cau_hinh.thu_muc_goc),
     )
     return tep_tom_tat
-    
+
 
 def _chay_phan_tich(
     cau_hinh: CauHinhDuAn,
@@ -360,6 +361,36 @@ def _chay_phan_tich(
     return ket_qua, cac_tep_bang
 
 
+def _chay_bieu_do(
+    cau_hinh: CauHinhDuAn,
+    logger: logging.Logger,
+    df_sach: pd.DataFrame | None = None,
+) -> list[str]:
+    """Thuc hien giai doan bieu-do va tra ve danh sach duong dan tuong doi."""
+    from tai_nan_anh.bieu_do import BoVeBieuDoKSI
+
+    logger.info("=== Bat dau giai doan: bieu-do ===")
+    khoa_ghep = _lay_khoa_ghep(cau_hinh)
+    tep_sach = cau_hinh.duong_dan("thu_muc_processed") / TEN_TEP_SACH
+    if df_sach is None:
+        df_sach = _doc_csv(tep_sach, khoa_ghep, "lam-sach")
+
+    bo_ve = BoVeBieuDoKSI(cau_hinh)
+    thu_muc_hinh = cau_hinh.duong_dan("thu_muc_figures")
+    cac_tep_ghi = bo_ve.ve_tat_ca(df_sach, thu_muc_hinh)
+    cac_tep_hinh = [
+        _duong_dan_tuong_doi(Path(tep), cau_hinh.thu_muc_goc)
+        for tep in (cac_tep_ghi or [])
+    ]
+
+    logger.info(
+        "Hoan tat giai doan bieu-do: so_hinh=%d",
+        len(cac_tep_hinh),
+    )
+    _hoan_tat_giai_doan("bieu-do")
+    return cac_tep_hinh
+
+
 def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
     """Dieu phoi chay giai doan nap cho khung chay.py."""
     _them_duong_dan_src()
@@ -383,11 +414,17 @@ def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
         ket_qua, cac_tep_bang = _chay_phan_tich(cau_hinh, logger)
         thong_ke_chay = _doc_thong_ke_chay(cau_hinh)
         if thong_ke_chay is not None:
-            _ghi_tom_tat(cau_hinh, logger, thong_ke_chay, ket_qua, cac_tep_bang, [], 0.0)
+            _ghi_tom_tat(
+                cau_hinh, logger, thong_ke_chay, ket_qua, cac_tep_bang, [], 0.0
+            )
         else:
             logger.warning(
                 "Chua co '%s'; bo qua ghi %s.", TEN_TEP_THONG_KE, TEN_TEP_TOM_TAT
             )
+        return 0
+
+    if giai_doan == "bieu-do":
+        _chay_bieu_do(cau_hinh, logger)
         return 0
 
     raise LoiDuAnError(f"Giai doan '{giai_doan}' chua duoc tich hop.")
