@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from tai_nan_anh.cau_hinh import CauHinhDuAn
 
 THU_MUC_GOC = Path(__file__).resolve().parent
 CAC_GIAI_DOAN: tuple[str, ...] = (
@@ -101,8 +108,141 @@ def _hoan_tat_giai_doan(ten_giai_doan: str) -> None:
     print(f"[xong] {ten_giai_doan}")
 
 
+def _doc_csv(
+        duong_dan: Path,
+        khoa_ghep: str,
+        loi_nhac_buoc_truoc: str,
+) -> pd.DataFrame:
+    """Doc bang CSV trung gian hoac sach voi khoa ghep giu kieu chuoi.
+
+    Tham so:
+        duong_dan: duong dan toi tep CSV can doc.
+        khoa_ghep: ten cot khoa ghep can giu nguyen kieu chuoi.
+        loi_nhac_buoc_truoc: goi y giai doan can chay truoc neu thieu tep.
+
+    Tra ve:
+        Bang pandas.DataFrame doc tu tep CSV.
+
+    Ngoai le:
+        LoiDuAnError: khi tep khong ton tai, rong hoac doc that bai.
+    """
+    import pandas as pd
+
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    if not duong_dan.is_file():
+        raise LoiDuAnError(
+            f"Khong tim thay tep '{duong_dan}'. Hay chay --giai-doan "
+            f"{loi_nhac_buoc_truoc} truoc."
+        )
+    try:
+        bang = pd.read_csv(
+            duong_dan,
+            dtype={khoa_ghep: str},
+            encoding="utf-8",
+            low_memory=False,
+        )
+    except (OSError, UnicodeError, ValueError, pd.errors.ParserError) as loi:
+        raise LoiDuAnError(f"Khong the doc tep CSV '{duong_dan}': {loi}") from loi
+    except pd.errors.EmptyDataError as loi:
+        raise LoiDuAnError(f"Tep CSV rong: '{duong_dan}'.") from loi
+
+    if bang.empty:
+        raise LoiDuAnError(f"Tep CSV '{duong_dan}' khong co ban ghi.")
+    return bang
+
+
+def _ghi_csv(df: pd.DataFrame, duong_dan: Path) -> None:
+    """Ghi DataFrame ra tep CSV ma hoa UTF-8 khong kem chi so.
+
+    Tham so:
+        df: bang du lieu can ghi.
+        duong_dan: duong dan tep dich.
+
+    Ngoai le:
+        LoiDuAnError: khi khong the tao thu muc hoac ghi tep.
+    """
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    try:
+        duong_dan.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(duong_dan, index=False, encoding="utf-8")
+    except OSError as loi:
+        raise LoiDuAnError(f"Khong the ghi tep CSV '{duong_dan}': {loi}") from loi
+
+
+def _doc_json(duong_dan: Path) -> dict[str, object]:
+    """Doc tep JSON UTF-8 va kiem tra dinh dang doi tuong (dict).
+
+    Tham so:
+        duong_dan: duong dan toi tep JSON.
+
+    Tra ve:
+        Tu dien du lieu doc tu tep JSON.
+
+    Ngoai le:
+        LoiDuAnError: khi loi doc tep, loi cu phap JSON hoac sai kieu goc.
+    """
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    try:
+        with duong_dan.open("r", encoding="utf-8") as tep:
+            noi_dung = json.load(tep)
+    except (OSError, UnicodeError, json.JSONDecodeError) as loi:
+        raise LoiDuAnError(f"Khong the doc tep JSON '{duong_dan}': {loi}") from loi
+    if not isinstance(noi_dung, dict):
+        raise LoiDuAnError(f"Noi dung tep JSON '{duong_dan}' phai la dict.")
+    return noi_dung
+
+
+def _ghi_json(du_lieu: dict[str, object], duong_dan: Path) -> None:
+    """Ghi tu dien ra tep JSON ma hoa UTF-8 giu nguyen ky tu Unicode.
+
+    Tham so:
+        du_lieu: tu dien can ghi.
+        duong_dan: duong dan tep dich.
+
+    Ngoai le:
+        LoiDuAnError: khi khong the tao thu muc hoac ghi tep.
+    """
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    try:
+        duong_dan.parent.mkdir(parents=True, exist_ok=True)
+        with duong_dan.open("w", encoding="utf-8") as tep:
+            json.dump(du_lieu, tep, ensure_ascii=False, indent=2)
+    except OSError as loi:
+        raise LoiDuAnError(f"Khong the ghi tep JSON '{duong_dan}': {loi}") from loi
+
+
+def _lay_khoa_ghep(cau_hinh: CauHinhDuAn) -> str:
+    """Lay va kiem tra ten cot khoa ghep trong muc lam_sach cua cau hinh."""
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    khoa = cau_hinh.lam_sach.get("khoa_ghep")
+    if not isinstance(khoa, str) or not khoa.strip():
+        raise LoiDuAnError("lam_sach.khoa_ghep phai la chuoi khong rong.")
+    return khoa.strip()
+
+def _chay_nap(cau_hinh: CauHinhDuAn, logger: logging.Logger) -> pd.DataFrame:
+    """Thuc hien giai doan nap: doc, ghep 2 tep CSV va luu vao data/interim/."""
+    from tai_nan_anh.nap import BoGhepDuLieu
+
+    logger.info("=== Bat dau giai doan: nap ===")
+    df_tho = BoGhepDuLieu.tu_cau_hinh(cau_hinh).ghep()
+    tep_da_ghep = cau_hinh.duong_dan("thu_muc_interim") / TEN_TEP_DA_GHEP
+    _ghi_csv(df_tho, tep_da_ghep)
+    logger.info(
+        "Hoan tat giai doan nap: so_dong_ra=%d, tep_luu=%s",
+        len(df_tho),
+        _duong_dan_tuong_doi(tep_da_ghep, cau_hinh.thu_muc_goc),
+    )
+    _hoan_tat_giai_doan("nap")
+    return df_tho
+
+
 def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
-    """Khoi tao khung dieu phoi cho cac giai doan duoc chon."""
+    """Dieu phoi chay giai doan nap cho khung chay.py."""
     _them_duong_dan_src()
     from tai_nan_anh.cau_hinh import CauHinhDuAn
     from tai_nan_anh.lop_co_so import LoiDuAnError, thiet_lap_nhat_ky
@@ -110,7 +250,12 @@ def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
     cau_hinh = CauHinhDuAn(duong_dan_cau_hinh)
     cau_hinh.dam_bao_thu_muc_dau_ra()
     logger = thiet_lap_nhat_ky(cau_hinh.duong_dan("nhat_ky_log"))
-    logger.info("Khoi dong khung chay.py: giai_doan=%s", giai_doan)
+    logger.info("Khoi dong chay.py: giai_doan=%s", giai_doan)
+
+    if giai_doan == "nap":
+        _chay_nap(cau_hinh, logger)
+        return 0
+
     raise LoiDuAnError(f"Giai doan '{giai_doan}' chua duoc tich hop.")
 
 
