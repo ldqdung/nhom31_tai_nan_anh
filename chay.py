@@ -29,7 +29,7 @@ NHOM = "31"
 THANH_VIEN: list[str] = ["25280014", "25280032", "25280038", "25280090"]
 CAU_HOI = (
     "Trong giai đoạn 2021-2025 tại Vương quốc Anh, tỷ lệ tai nạn nghiêm trọng "
-    "hoặc tử vong (KSI) của tài xế ô tô con chênh lệch giữa ban dêm và ban ngày "
+    "hoặc tử vong (KSI) của tài xế ô tô con chênh lệch giữa ban đêm và ban ngày "
     "bao nhiêu điểm phần trăm qua năm nhóm tuổi, và mức chênh lệch này khác biệt "
     "ra sao giữa các loại đường?"
 )
@@ -48,7 +48,7 @@ MO_TA_NGUON: tuple[tuple[str, str, str],...] = (
     (
         "data_guide_xlsx",
         "Bang tra cuu ma UK STATS19 (data guide 2025)",
-        "xlxs",
+        "xlsx",
     ),
 )
 
@@ -59,7 +59,7 @@ TEN_TEP_SACH = "du_lieu_sach.csv"
 
 def _them_duong_dan_src() -> None:
     """Them thu muc src vao sys.path de nhap goi tai_nan_anh khi chay truc tiep."""
-    thu_muc_src = str(THU_MUC_GOC / "srt")
+    thu_muc_src = str(THU_MUC_GOC / "src")
     if thu_muc_src not in sys.path:
         sys.path.insert(0, thu_muc_src)
 
@@ -142,10 +142,10 @@ def _doc_csv(
             encoding="utf-8",
             low_memory=False,
         )
-    except (OSError, UnicodeError, ValueError, pd.errors.ParserError) as loi:
-        raise LoiDuAnError(f"Khong the doc tep CSV '{duong_dan}': {loi}") from loi
     except pd.errors.EmptyDataError as loi:
         raise LoiDuAnError(f"Tep CSV rong: '{duong_dan}'.") from loi
+    except (OSError, UnicodeError, ValueError, pd.errors.ParserError) as loi:
+        raise LoiDuAnError(f"Khong the doc tep CSV '{duong_dan}': {loi}") from loi
 
     if bang.empty:
         raise LoiDuAnError(f"Tep CSV '{duong_dan}' khong co ban ghi.")
@@ -241,6 +241,54 @@ def _chay_nap(cau_hinh: CauHinhDuAn, logger: logging.Logger) -> pd.DataFrame:
     return df_tho
 
 
+def _chay_lam_sach(
+    cau_hinh: CauHinhDuAn,
+    logger: logging.Logger,
+    df_tho: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Thuc hien giai doan lam-sach: loc, chuan hoa, thong ke va luu tep."""
+    from tai_nan_anh.lam_sach import lam_sach
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    logger.info("=== Bat dau giai doan: lam-sach ===")
+    khoa_ghep = _lay_khoa_ghep(cau_hinh)
+    tep_da_ghep = cau_hinh.duong_dan("thu_muc_interim") / TEN_TEP_DA_GHEP
+    if df_tho is None:
+        df_tho = _doc_csv(tep_da_ghep, khoa_ghep, "nap")
+
+    so_dong_tho = int(len(df_tho))
+    df_sach = lam_sach(df_tho)
+    so_dong_sach = int(len(df_sach))
+
+    if so_dong_sach > so_dong_tho:
+        raise LoiDuAnError(
+            f"So dong sau lam sach ({so_dong_sach}) lon hon so dong tho ({so_dong_tho})."
+        )
+
+    so_dong_bi_loai = so_dong_tho - so_dong_sach
+    thong_ke_chay: dict[str, object] = {
+        "so_dong_tho": so_dong_tho,
+        "so_dong_sach": so_dong_sach,
+        "so_dong_bi_loai": so_dong_bi_loai,
+    }
+
+    tep_sach = cau_hinh.duong_dan("thu_muc_processed") / TEN_TEP_SACH
+    tep_thong_ke = cau_hinh.duong_dan("thu_muc_interim") / TEN_TEP_THONG_KE
+    _ghi_csv(df_sach, tep_sach)
+    _ghi_json(thong_ke_chay, tep_thong_ke)
+
+    logger.info(
+        "Hoan tat giai doan lam-sach: so_dong_vao=%d, so_dong_ra=%d, "
+        "so_dong_bi_loai=%d, tep_sach=%s",
+        so_dong_tho,
+        so_dong_sach,
+        so_dong_bi_loai,
+        _duong_dan_tuong_doi(tep_sach, cau_hinh.thu_muc_goc),
+    )
+    _hoan_tat_giai_doan("lam-sach")
+    return df_sach, thong_ke_chay
+
+
 def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
     """Dieu phoi chay giai doan nap cho khung chay.py."""
     _them_duong_dan_src()
@@ -254,6 +302,10 @@ def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
 
     if giai_doan == "nap":
         _chay_nap(cau_hinh, logger)
+        return 0
+
+    if giai_doan == "lam-sach":
+        _chay_lam_sach(cau_hinh, logger)
         return 0
 
     raise LoiDuAnError(f"Giai doan '{giai_doan}' chua duoc tich hop.")
