@@ -55,6 +55,7 @@ MO_TA_NGUON: tuple[tuple[str, str, str],...] = (
 TEN_TEP_DA_GHEP = "da_ghep.csv"
 TEN_TEP_THONG_KE = "thong_ke_lam_sach.json"
 TEN_TEP_SACH = "du_lieu_sach.csv"
+TEN_TEP_TOM_TAT = "tom_tat.json"
 
 
 def _them_duong_dan_src() -> None:
@@ -289,6 +290,76 @@ def _chay_lam_sach(
     return df_sach, thong_ke_chay
 
 
+def _doc_thong_ke_chay(cau_hinh: CauHinhDuAn) -> dict[str, object] | None:
+    """Doc thong_ke_lam_sach.json neu da ton tai."""
+    tep_thong_ke = cau_hinh.duong_dan("thu_muc_interim") / TEN_TEP_THONG_KE
+    if not tep_thong_ke.is_file():
+        return None
+    return _doc_json(tep_thong_ke)
+
+
+def _ghi_tom_tat(
+        cau_hinh: CauHinhDuAn,
+        logger: logging.Logger,
+        thong_ke_chay: dict[str, object],
+        ket_qua: dict[str, object],
+        cac_tep_bang: list[str],
+        cac_tep_hinh: list[str],
+        thoi_gian_giay: float,
+) -> Path:
+    """Tong hop va ghi tom_tat.json tu ket qua lam-sach, phan-tich va bieu-do."""
+    tep_tom_tat = cau_hinh.duong_dan("thu_muc_outputs") / TEN_TEP_TOM_TAT
+    noi_dung: dict[str, object] = {
+        "nhom": NHOM,
+        "thanh_vien": THANH_VIEN,
+        "cau_hoi": CAU_HOI,
+        "thong_ke_lam_sach": thong_ke_chay,
+        "ket_qua_phan_tich": ket_qua,
+        "tep_bang": cac_tep_bang,
+        "tep_hinh": cac_tep_hinh,
+        "thoi_gian_giay": round(thoi_gian_giay, 2),
+    }
+    _ghi_json(noi_dung, tep_tom_tat)
+    logger.info(
+        "Da ghi tom tat: %s",
+        _duong_dan_tuong_doi(tep_tom_tat, cau_hinh.thu_muc_goc),
+    )
+    return tep_tom_tat
+    
+
+def _chay_phan_tich(
+    cau_hinh: CauHinhDuAn,
+    logger: logging.Logger,
+    df_sach: pd.DataFrame | None = None,
+) -> tuple[dict[str, object], list[str]]:
+    """Thuc hien giai doan phan-tich KSI, xuat bang va tra ve ket qua."""
+    from tai_nan_anh.phan_tich import BoPhanTichKSI, XuatBangKetQua
+
+    logger.info("=== Bat dau giai doan: phan-tich ===")
+    khoa_ghep = _lay_khoa_ghep(cau_hinh)
+    tep_sach = cau_hinh.duong_dan("thu_muc_processed") / TEN_TEP_SACH
+    if df_sach is None:
+        df_sach = _doc_csv(tep_sach, khoa_ghep, "lam-sach")
+
+    bo_phan_tich = BoPhanTichKSI.tu_cau_hinh(df_sach, cau_hinh)
+    thu_muc_bang = cau_hinh.duong_dan("thu_muc_tables")
+    bo_xuat = XuatBangKetQua(bo_phan_tich, thu_muc_bang)
+    cac_tep_ghi = bo_xuat.ghi()
+    cac_tep_bang = [
+        _duong_dan_tuong_doi(Path(tep), cau_hinh.thu_muc_goc)
+        for tep in (cac_tep_ghi or [])
+    ]
+
+    ket_qua: dict[str, object] = {
+        "tong_hop": bo_phan_tich.tong_hop(),
+        "tra_loi": bo_phan_tich.tra_loi(),
+        "so_dong_thieu_du_lieu": int(bo_phan_tich.so_dong_thieu_du_lieu),
+    }
+
+    _hoan_tat_giai_doan("phan-tich")
+    return ket_qua, cac_tep_bang
+
+
 def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
     """Dieu phoi chay giai doan nap cho khung chay.py."""
     _them_duong_dan_src()
@@ -306,6 +377,17 @@ def chay_quy_trinh(giai_doan: str, duong_dan_cau_hinh: Path) -> int:
 
     if giai_doan == "lam-sach":
         _chay_lam_sach(cau_hinh, logger)
+        return 0
+
+    if giai_doan == "phan-tich":
+        ket_qua, cac_tep_bang = _chay_phan_tich(cau_hinh, logger)
+        thong_ke_chay = _doc_thong_ke_chay(cau_hinh)
+        if thong_ke_chay is not None:
+            _ghi_tom_tat(cau_hinh, logger, thong_ke_chay, ket_qua, cac_tep_bang, [], 0.0)
+        else:
+            logger.warning(
+                "Chua co '%s'; bo qua ghi %s.", TEN_TEP_THONG_KE, TEN_TEP_TOM_TAT
+            )
         return 0
 
     raise LoiDuAnError(f"Giai doan '{giai_doan}' chua duoc tich hop.")
