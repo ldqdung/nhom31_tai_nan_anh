@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import numbers
 import os
 import platform
 import random
@@ -53,6 +54,13 @@ MO_TA_NGUON: tuple[tuple[str, str, str], ...] = (
         "Bang tra cuu ma UK STATS19 (data guide 2025)",
         "xlsx",
     ),
+)
+
+KHOA_THONG_KE: tuple[str, ...] = (
+    "gia_tri_thieu",
+    "ban_ghi_trung",
+    "kieu_sai",
+    "danh_muc_chuan_hoa",
 )
 
 TEN_TEP_DA_GHEP = "da_ghep.csv"
@@ -264,13 +272,56 @@ def _chay_nap(cau_hinh: CauHinhDuAn, logger: logging.Logger) -> pd.DataFrame:
     return df_tho
 
 
+def _kiem_tra_thong_ke(thong_ke: dict[str, object]) -> dict[str, int]:
+    """Kiem tra thong ke lam sach co dung 4 khoa, moi khoa la so nguyen khong am.
+
+    Tham so:
+        thong_ke: tu dien do thong_ke_lam_sach tra ve.
+
+    Tra ve:
+        Tu dien 4 khoa voi gia tri da ep ve int, theo thu tu KHOA_THONG_KE.
+
+    Ngoai le:
+        LoiDuAnError: khi thieu hoac thua khoa, hoac gia tri khong phai so nguyen
+        khong am.
+    """
+    from tai_nan_anh.lop_co_so import LoiDuAnError
+
+    if set(thong_ke) != set(KHOA_THONG_KE):
+        raise LoiDuAnError(
+            f"thong_ke_lam_sach phai co dung 4 khoa {list(KHOA_THONG_KE)}, "
+            f"nhan duoc {sorted(thong_ke)}."
+        )
+    khoa_sai = [
+        khoa
+        for khoa in KHOA_THONG_KE
+        if isinstance(thong_ke[khoa], bool)
+        or not isinstance(thong_ke[khoa], numbers.Integral)
+        or thong_ke[khoa] < 0
+    ]
+    if khoa_sai:
+        raise LoiDuAnError(
+            f"Gia tri thong_ke_lam_sach phai la so nguyen >= 0: {khoa_sai}."
+        )
+    return {khoa: int(thong_ke[khoa]) for khoa in KHOA_THONG_KE}
+
+
+def _ap_dung_lam_sach(
+    df_tho: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Lam sach bang ghep va tinh thong ke 4 khoa bang cac ham cong khai cua goi."""
+    from tai_nan_anh.lam_sach import lam_sach, thong_ke_lam_sach
+
+    df_sach = lam_sach(df_tho)
+    return df_sach, thong_ke_lam_sach(df_tho, df_sach)
+
+
 def _chay_lam_sach(
     cau_hinh: CauHinhDuAn,
     logger: logging.Logger,
     df_tho: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
     """Thuc hien giai doan lam-sach: loc, chuan hoa, thong ke va luu tep."""
-    from tai_nan_anh.lam_sach import lam_sach
     from tai_nan_anh.lop_co_so import LoiDuAnError
 
     logger.info("=== Bat dau giai doan: lam-sach ===")
@@ -280,7 +331,8 @@ def _chay_lam_sach(
         df_tho = _doc_csv(tep_da_ghep, khoa_ghep, "nap")
 
     so_dong_tho = int(len(df_tho))
-    df_sach = lam_sach(df_tho)
+    df_sach, thong_ke_tho = _ap_dung_lam_sach(df_tho)
+    thong_ke_4_khoa = _kiem_tra_thong_ke(thong_ke_tho)
     so_dong_sach = int(len(df_sach))
 
     if so_dong_sach > so_dong_tho:
@@ -294,6 +346,7 @@ def _chay_lam_sach(
         "so_dong_tho": so_dong_tho,
         "so_dong_sach": so_dong_sach,
         "so_dong_bi_loai": so_dong_bi_loai,
+        "thong_ke_lam_sach": thong_ke_4_khoa,
     }
 
     tep_sach = cau_hinh.duong_dan("thu_muc_processed") / TEN_TEP_SACH
@@ -303,10 +356,11 @@ def _chay_lam_sach(
 
     logger.info(
         "Hoan tat giai doan lam-sach: so_dong_vao=%d, so_dong_ra=%d, "
-        "so_dong_bi_loai=%d, tep_sach=%s",
+        "so_dong_bi_loai=%d, thong_ke_lam_sach=%s, tep_sach=%s",
         so_dong_tho,
         so_dong_sach,
         so_dong_bi_loai,
+        thong_ke_4_khoa,
         _duong_dan_tuong_doi(tep_sach, cau_hinh.thu_muc_goc),
     )
     _hoan_tat_giai_doan("lam-sach")
@@ -318,7 +372,15 @@ def _doc_thong_ke_chay(cau_hinh: CauHinhDuAn) -> dict[str, object] | None:
     tep_thong_ke = cau_hinh.duong_dan("thu_muc_interim") / TEN_TEP_THONG_KE
     if not tep_thong_ke.is_file():
         return None
-    return _doc_json(tep_thong_ke)
+    noi_dung = _doc_json(tep_thong_ke)
+    if "thong_ke_lam_sach" not in noi_dung:
+        from tai_nan_anh.lop_co_so import LoiDuAnError
+
+        raise LoiDuAnError(
+            f"Tep '{TEN_TEP_THONG_KE}' thieu khoa 'thong_ke_lam_sach'. "
+            "Hay chay lai --giai-doan lam-sach."
+        )
+    return noi_dung
 
 
 def _ghi_tom_tat(
@@ -339,7 +401,7 @@ def _ghi_tom_tat(
         "nguon_du_lieu": _xay_dung_nguon_du_lieu(cau_hinh),
         "so_dong_tho": int(thong_ke_chay["so_dong_tho"]),
         "so_dong_sach": int(thong_ke_chay["so_dong_sach"]),
-        "thong_ke_lam_sach": thong_ke_chay.get("thong_ke_lam_sach", thong_ke_chay),
+        "thong_ke_lam_sach": thong_ke_chay["thong_ke_lam_sach"],
         "ket_qua": ket_qua_phan_tich,
         "hinh": [_duong_dan_tuong_doi(tep, goc) for tep in cac_tep_hinh],
         "bang": [_duong_dan_tuong_doi(tep, goc) for tep in cac_tep_bang],
