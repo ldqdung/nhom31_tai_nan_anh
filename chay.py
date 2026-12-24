@@ -229,8 +229,7 @@ def _lay_khoa_ghep(cau_hinh: CauHinhDuAn) -> str:
 
 
 def _xay_dung_nguon_du_lieu(cau_hinh: CauHinhDuAn) -> list[dict[str, str]]:
-    """Tao danh sach mo ta nguon du lieu cho tom_tat.json tu
-    cau_hinh.yaml."""
+    """Tao danh sach mo ta nguon du lieu cho tom_tat.json tu cau_hinh.yaml."""
     bang_duong_dan = cau_hinh.du_lieu.get("duong_dan", {})
     danh_sach: list[dict[str, str]] = []
     for khoa, ten, loai in MO_TA_NGUON:
@@ -372,20 +371,19 @@ def _chay_phan_tich(
         df_sach = _doc_csv(tep_sach, khoa_ghep, "lam-sach")
 
     bo_phan_tich = BoPhanTichKSI.tu_cau_hinh(df_sach, cau_hinh)
-    thu_muc_bang = cau_hinh.duong_dan("thu_muc_tables")
+    thu_muc_bang = cau_hinh.duong_dan("thu_muc_bang")
     bo_xuat = XuatBangKetQua(bo_phan_tich, thu_muc_bang)
     cac_tep_ghi = bo_xuat.ghi()
-    cac_tep_bang = [
-        _duong_dan_tuong_doi(Path(tep), cau_hinh.thu_muc_goc)
-        for tep in (cac_tep_ghi or [])
-    ]
+    cac_tep_bang = [Path(tep) for tep in (cac_tep_ghi or [])]
 
-    ket_qua: dict[str, object] = {
-        "tong_hop": bo_phan_tich.tong_hop(),
-        "tra_loi": bo_phan_tich.tra_loi(),
-        "so_dong_thieu_du_lieu": int(bo_phan_tich.so_dong_thieu_du_lieu),
-    }
+    ket_qua = bo_phan_tich.tra_loi()
 
+    logger.info(
+        "Hoan tat giai doan phan-tich: so_dong_vao=%d, so_khoa_ket_qua=%d, so_bang=%d",
+        len(df_sach),
+        len(ket_qua),
+        len(cac_tep_bang),
+    )
     _hoan_tat_giai_doan("phan-tich")
     return ket_qua, cac_tep_bang
 
@@ -395,7 +393,8 @@ def _chay_bieu_do(
     logger: logging.Logger,
     df_sach: pd.DataFrame | None = None,
 ) -> list[Path]:
-    """Thuc hien giai doan bieu-do va tra ve danh sach duong dan tuong doi."""
+    """Thuc hien giai doan bieu-do va tra ve danh sach duong dan cac
+    hinh da ghi."""
     from tai_nan_anh.bieu_do import BoVeBieuDoKSI
 
     logger.info("=== Bat dau giai doan: bieu-do ===")
@@ -405,12 +404,9 @@ def _chay_bieu_do(
         df_sach = _doc_csv(tep_sach, khoa_ghep, "lam-sach")
 
     bo_ve = BoVeBieuDoKSI(cau_hinh)
-    thu_muc_hinh = cau_hinh.duong_dan("thu_muc_figures")
+    thu_muc_hinh = cau_hinh.duong_dan("thu_muc_hinh")
     cac_tep_ghi = bo_ve.ve_tat_ca(df_sach, thu_muc_hinh)
-    cac_tep_hinh = [
-        _duong_dan_tuong_doi(Path(tep), cau_hinh.thu_muc_goc)
-        for tep in (cac_tep_ghi or [])
-    ]
+    cac_tep_hinh = [Path(tep) for tep in (cac_tep_ghi or [])]
 
     logger.info(
         "Hoan tat giai doan bieu-do: so_hinh=%d",
