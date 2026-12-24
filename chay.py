@@ -307,13 +307,16 @@ def _kiem_tra_thong_ke(thong_ke: dict[str, object]) -> dict[str, int]:
 
 
 def _ap_dung_lam_sach(
+    cau_hinh: CauHinhDuAn,
     df_tho: pd.DataFrame,
+    logger: logging.Logger | None = None,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
     """Lam sach bang ghep va tinh thong ke 4 khoa bang cac ham cong khai cua goi."""
-    from tai_nan_anh.lam_sach import lam_sach, thong_ke_lam_sach
+    from tai_nan_anh.lam_sach import BoLamSachDuLieu
 
-    df_sach = lam_sach(df_tho)
-    return df_sach, thong_ke_lam_sach(df_tho, df_sach)
+    bo_lam_sach = BoLamSachDuLieu(cau_hinh, logger=logger)
+    df_sach = bo_lam_sach.lam_sach(df_tho)
+    return df_sach, bo_lam_sach.thong_ke(df_tho, df_sach)
 
 
 def _chay_lam_sach(
@@ -331,7 +334,7 @@ def _chay_lam_sach(
         df_tho = _doc_csv(tep_da_ghep, khoa_ghep, "nap")
 
     so_dong_tho = int(len(df_tho))
-    df_sach, thong_ke_tho = _ap_dung_lam_sach(df_tho)
+    df_sach, thong_ke_tho = _ap_dung_lam_sach(cau_hinh, df_tho, logger)
     thong_ke_4_khoa = _kiem_tra_thong_ke(thong_ke_tho)
     so_dong_sach = int(len(df_sach))
 
