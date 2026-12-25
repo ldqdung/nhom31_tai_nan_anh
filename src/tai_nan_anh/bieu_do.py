@@ -1021,6 +1021,16 @@ class BoVeBieuDoKSI:
                 vung_bo_cuc=(0.0, 0.045, 1.0, 1.0),
             )
 
+    def _dinh_dang_duong_dan_log(self, duong_dan: Path) -> str:
+        """Tra ve duong dan tuong doi theo thu muc goc, hoac ten tep."""
+        try:
+            tuong_doi = duong_dan.resolve().relative_to(
+                self._cau_hinh.thu_muc_goc.resolve()
+            )
+            return tuong_doi.as_posix()
+        except ValueError:
+            return duong_dan.name or "."
+
     def ve_tat_ca(
         self,
         df: pd.DataFrame,
@@ -1050,7 +1060,7 @@ class BoVeBieuDoKSI:
         self._logger.info(
             "Bat dau ve 3 bieu do bang %r vao '%s' voi %d dong du lieu.",
             self,
-            thu_muc_dich,
+            self._dinh_dang_duong_dan_log(thu_muc_dich),
             len(df),
         )
 
@@ -1071,7 +1081,9 @@ class BoVeBieuDoKSI:
         self._logger.info(
             "Da xuat xong %d bieu do: %s",
             len(danh_sach_tep),
-            ", ".join(str(tep) for tep in danh_sach_tep),
+            ", ".join(
+                self._dinh_dang_duong_dan_log(tep) for tep in danh_sach_tep
+            ),
         )
         return danh_sach_tep
 
