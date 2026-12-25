@@ -1,12 +1,16 @@
 """Ve va xuat cac bieu do thong ke mo ta ty le KSI."""
 
+from functools import lru_cache
 import logging
 from pathlib import Path
 
+import matplotlib as mpl
+from matplotlib import font_manager
 from matplotlib.axes import Axes
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.container import BarContainer
 from matplotlib.figure import Figure
+from matplotlib.legend import Legend
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -30,10 +34,54 @@ TEN_TEP_BIEU_DO: dict[str, str] = {
 MAU_NGAY = "#FFD166"
 MAU_DEM = "#023047"
 MAU_VIEN_COT = "#334155"
+MAU_CHU_CHINH = "#0F172A"
+MAU_CHU_PHU = "#64748B"
 BANG_MAU_HEATMAP = LinearSegmentedColormap.from_list(
     "ngay_dem_chenh_lech",
     [MAU_NGAY, "#F8FAFC", MAU_DEM],
 )
+
+NHAN_HIEN_THI: dict[str, str] = {
+    "Ban ngay": "Ban ngày",
+    "Ban dem": "Ban đêm",
+    "Vong xuyen": "Vòng xuyến",
+    "Duong mot chieu": "Đường một chiều",
+    "Duong doi": "Đường đôi",
+    "Duong hai chieu don": "Đường hai chiều đơn",
+    "Duong dan": "Đường dẫn",
+    "Khong xac dinh": "Không xác định",
+}
+
+
+def _nhan_hien_thi(gia_tri: str) -> str:
+    """Chuyen nhan ASCII trong du lieu sang tieng Viet co dau de ve."""
+    return NHAN_HIEN_THI.get(gia_tri, gia_tri)
+
+
+@lru_cache(maxsize=8)
+def _chon_font_chu(ten_uu_tien: str = "Be Vietnam Pro") -> list[str]:
+    """Uu tien ho font Be Vietnam Pro phu hop, du phong DejaVu Sans."""
+    co_san = {f.name for f in font_manager.fontManager.ttflist}
+    if ten_uu_tien in co_san:
+        return [ten_uu_tien, "Be Vietnam Pro", "DejaVu Sans"]
+    if "Be Vietnam Pro" in co_san:
+        return ["Be Vietnam Pro", "DejaVu Sans"]
+    return ["DejaVu Sans"]
+
+
+def _cau_hinh_font() -> dict[str, object]:
+    """Tao tu dien rc_context chon font chu an toan khi ve hinh."""
+    return {
+        "font.family": "sans-serif",
+        "font.sans-serif": list(_chon_font_chu("Be Vietnam Pro")),
+        "font.size": 10.0,
+        "axes.labelsize": 10.0,
+        "xtick.labelsize": 10.0,
+        "ytick.labelsize": 10.0,
+        "legend.fontsize": 10.0,
+        "legend.title_fontsize": 10.0,
+        "axes.unicode_minus": False,
+    }
 
 
 def _tim_tep_cau_hinh() -> Path:
@@ -390,7 +438,10 @@ class BoVeBieuDoKSI:
         return ket_qua
 
     @staticmethod
-    def _gioi_han_truc_ty_le(mang_gia_tri: np.ndarray) -> float:
+    def _gioi_han_truc_ty_le(
+        mang_gia_tri: np.ndarray,
+        he_so_dem: float = 1.24,
+    ) -> float:
         """Tinh nguong tren hop le cho truc ty le (%) bat dau tu 0."""
         gia_tri_hop_le = mang_gia_tri[np.isfinite(mang_gia_tri)]
         if gia_tri_hop_le.size == 0:
@@ -398,7 +449,52 @@ class BoVeBieuDoKSI:
         gia_tri_max = float(np.max(gia_tri_hop_le))
         if gia_tri_max <= 0.0:
             return 10.0
-        return max(5.0, min(115.0, gia_tri_max * 1.18))
+        return max(5.0, min(125.0, gia_tri_max * he_so_dem))
+
+    @staticmethod
+    def _dinh_dang_tieu_de_va_truc(
+        ax: Axes,
+        tieu_de: str,
+        nhan_x: str,
+        nhan_y: str,
+    ) -> None:
+        """Ap dung phan cap font cho tieu de, nhan truc va noi dung."""
+        font_tieu_de = _chon_font_chu("Be Vietnam Pro ExtraBold")
+        font_nhan = _chon_font_chu("Be Vietnam Pro SemiBold")
+        ax.set_title(
+            tieu_de,
+            fontfamily=font_tieu_de,
+            fontweight="normal",
+            fontsize=13.0,
+            pad=14,
+        )
+        ax.set_xlabel(
+            nhan_x,
+            fontfamily=font_nhan,
+            fontweight="normal",
+            fontsize=10.0,
+            labelpad=8,
+        )
+        ax.set_ylabel(
+            nhan_y,
+            fontfamily=font_nhan,
+            fontweight="normal",
+            fontsize=10.0,
+            labelpad=8,
+        )
+        ax.tick_params(axis="both", labelsize=10.0)
+
+    @staticmethod
+    def _dinh_dang_chu_giai(chu_giai: Legend) -> None:
+        """Ap dung phan cap font cho tieu de va noi dung chu giai."""
+        tieu_de = chu_giai.get_title()
+        tieu_de.set_fontfamily(_chon_font_chu("Be Vietnam Pro SemiBold"))
+        tieu_de.set_fontweight("normal")
+        tieu_de.set_fontsize(10.0)
+        for nhan in chu_giai.get_texts():
+            nhan.set_fontfamily(_chon_font_chu("Be Vietnam Pro"))
+            nhan.set_fontstyle("italic")
+            nhan.set_fontsize(10.0)
 
     @staticmethod
     def _gan_nhan_cot(
@@ -408,37 +504,103 @@ class BoVeBieuDoKSI:
         mang_so_dong: np.ndarray,
         cot_doc: bool,
     ) -> None:
-        """Ghi nhan ty le (%) kem co mau n hoac n/a len tung cot."""
-        for thanh, gia_tri, so_n in zip(cac_cot, mang_gia_tri, mang_so_dong):
-            if np.isfinite(gia_tri) and np.isfinite(so_n):
-                nhan = f"{gia_tri:.1f}% (n={int(so_n)})"
-            else:
-                nhan = "n/a"
+        """Ghi nhan ty le (%) in dam kem co mau (n=...) nhat hon."""
+        font_ty_le = _chon_font_chu("Be Vietnam Pro SemiBold")
+        font_co_mau = _chon_font_chu("Be Vietnam Pro Light")
 
+        for thanh, gia_tri, so_n in zip(cac_cot, mang_gia_tri, mang_so_dong):
+            hop_le = bool(np.isfinite(gia_tri) and np.isfinite(so_n))
             if cot_doc:
                 diem_neo = (
                     thanh.get_x() + thanh.get_width() / 2.0,
                     max(thanh.get_height(), 0.0),
                 )
-                lech = (0, 3)
-                can_ngang, can_doc = "center", "bottom"
+                if not hop_le:
+                    ax.annotate(
+                        "n/a",
+                        xy=diem_neo,
+                        xytext=(0, 3),
+                        textcoords="offset points",
+                        ha="center",
+                        va="bottom",
+                        fontsize=7.5,
+                        fontfamily=font_co_mau,
+                        fontweight="normal",
+                        color=MAU_CHU_PHU,
+                    )
+                    continue
+
+                ax.annotate(
+                    f"(n={int(so_n)})",
+                    xy=diem_neo,
+                    xytext=(0, 2),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.2,
+                    fontfamily=font_co_mau,
+                    fontweight="normal",
+                    color=MAU_CHU_PHU,
+                )
+                ax.annotate(
+                    f"{gia_tri:.1f}%",
+                    xy=diem_neo,
+                    xytext=(0, 12),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.6,
+                    fontfamily=font_ty_le,
+                    fontweight="normal",
+                    color=MAU_CHU_CHINH,
+                )
             else:
                 diem_neo = (
                     max(thanh.get_width(), 0.0),
                     thanh.get_y() + thanh.get_height() / 2.0,
                 )
-                lech = (4, 0)
-                can_ngang, can_doc = "left", "center"
+                if not hop_le:
+                    ax.annotate(
+                        "n/a",
+                        xy=diem_neo,
+                        xytext=(4, 0),
+                        textcoords="offset points",
+                        ha="left",
+                        va="center",
+                        fontsize=7.8,
+                        fontfamily=font_co_mau,
+                        fontweight="normal",
+                        color=MAU_CHU_PHU,
+                    )
+                    continue
 
-            ax.annotate(
-                nhan,
-                xy=diem_neo,
-                xytext=lech,
-                textcoords="offset points",
-                ha=can_ngang,
-                va=can_doc,
-                fontsize=8.0,
-            )
+                ax.annotate(
+                    f"{gia_tri:.1f}%",
+                    xy=diem_neo,
+                    xytext=(4, 0),
+                    textcoords="offset points",
+                    ha="left",
+                    va="center",
+                    fontsize=8.8,
+                    fontfamily=font_ty_le,
+                    fontweight="normal",
+                    color=MAU_CHU_CHINH,
+                )
+                lech_n = (
+                    28 if gia_tri < 10.0 else (34 if gia_tri < 100.0 else 40)
+                )
+                ax.annotate(
+                    f"(n={int(so_n)})",
+                    xy=diem_neo,
+                    xytext=(lech_n, 0),
+                    textcoords="offset points",
+                    ha="left",
+                    va="center",
+                    fontsize=7.8,
+                    fontfamily=font_co_mau,
+                    fontweight="normal",
+                    color=MAU_CHU_PHU,
+                )
 
     def _chuan_bi_bang_so_sanh(
         self,
@@ -529,59 +691,72 @@ class BoVeBieuDoKSI:
             )
         )
 
-        fig = Figure(figsize=(9.0, 5.5))
-        ax = fig.subplots()
-        vi_tri = np.arange(len(bang_xoay.index), dtype=float)
-        do_rong = 0.36
-        gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
-        gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
-        so_dong_ngay = bang_so_dong[nhan_ngay].to_numpy(dtype=float)
-        so_dong_dem = bang_so_dong[nhan_dem].to_numpy(dtype=float)
+        nhan_ngay_ht = _nhan_hien_thi(nhan_ngay)
+        nhan_dem_ht = _nhan_hien_thi(nhan_dem)
 
-        cot_ngay = ax.bar(
-            vi_tri - do_rong / 2.0,
-            np.nan_to_num(gia_tri_ngay, nan=0.0),
-            width=do_rong,
-            color=MAU_NGAY,
-            edgecolor=MAU_VIEN_COT,
-            linewidth=0.5,
-            label=nhan_ngay,
-        )
-        cot_dem = ax.bar(
-            vi_tri + do_rong / 2.0,
-            np.nan_to_num(gia_tri_dem, nan=0.0),
-            width=do_rong,
-            color=MAU_DEM,
-            edgecolor=MAU_VIEN_COT,
-            linewidth=0.5,
-            label=nhan_dem,
-        )
-        self._gan_nhan_cot(
-            ax, cot_ngay, gia_tri_ngay, so_dong_ngay, cot_doc=True
-        )
-        self._gan_nhan_cot(
-            ax, cot_dem, gia_tri_dem, so_dong_dem, cot_doc=True
-        )
-        
-        y_max = self._gioi_han_truc_ty_le(
-            np.concatenate([gia_tri_ngay, gia_tri_dem])
-        )
-        ax.set_title(
-            "Ty le tai nan KSI cua tai xe o to con theo nhom tuoi "
-            f"({nhan_ngay} vs {nhan_dem})",
-            fontsize=11.5,
-            pad=12,
-        )
-        ax.set_xlabel("Nhom tuoi tai xe (tuoi)")
-        ax.set_ylabel("Ty le KSI (%)")
-        ax.set_xticks(vi_tri)
-        ax.set_xticklabels([str(nhan) for nhan in bang_xoay.index])
-        ax.set_ylim(0.0, y_max)
-        ax.grid(axis="y", linestyle="--", alpha=0.35)
-        ax.set_axisbelow(True)
-        ax.legend(title="Thoi diem")
+        with mpl.rc_context(_cau_hinh_font()):
+            fig = Figure(figsize=(10.5, 6.0))
+            ax = fig.subplots()
+            vi_tri = np.arange(len(bang_xoay.index), dtype=float)
+            do_rong = 0.38
+            gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
+            gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
+            so_dong_ngay = bang_so_dong[nhan_ngay].to_numpy(dtype=float)
+            so_dong_dem = bang_so_dong[nhan_dem].to_numpy(dtype=float)
 
-        return self._luu_hinh(fig, duong_dan_ra)
+            cot_ngay = ax.bar(
+                vi_tri - do_rong / 2.0,
+                np.nan_to_num(gia_tri_ngay, nan=0.0),
+                width=do_rong,
+                color=MAU_NGAY,
+                edgecolor=MAU_VIEN_COT,
+                linewidth=0.5,
+                label=nhan_ngay_ht,
+            )
+            cot_dem = ax.bar(
+                vi_tri + do_rong / 2.0,
+                np.nan_to_num(gia_tri_dem, nan=0.0),
+                width=do_rong,
+                color=MAU_DEM,
+                edgecolor=MAU_VIEN_COT,
+                linewidth=0.5,
+                label=nhan_dem_ht,
+            )
+            self._gan_nhan_cot(
+                ax, cot_ngay, gia_tri_ngay, so_dong_ngay, cot_doc=True
+            )
+            self._gan_nhan_cot(
+                ax, cot_dem, gia_tri_dem, so_dong_dem, cot_doc=True
+            )
+
+            y_max = self._gioi_han_truc_ty_le(
+                np.concatenate([gia_tri_ngay, gia_tri_dem]),
+                he_so_dem=1.24,
+            )
+            self._dinh_dang_tieu_de_va_truc(
+                ax,
+                tieu_de=(
+                    "Tỷ lệ tai nạn KSI của tài xế ô tô con theo nhóm tuổi "
+                    f"({nhan_ngay_ht} vs {nhan_dem_ht})"
+                ),
+                nhan_x="Nhóm tuổi tài xế (tuổi)",
+                nhan_y="Tỷ lệ KSI (%)",
+            )
+            ax.set_xticks(vi_tri)
+            ax.set_xticklabels(
+                [_nhan_hien_thi(str(nhan)) for nhan in bang_xoay.index]
+            )
+            ax.set_ylim(0.0, y_max)
+            ax.grid(axis="y", linestyle="--", alpha=0.35)
+            ax.set_axisbelow(True)
+            chu_giai = ax.legend(
+                title="Thời điểm",
+                loc="upper center",
+                ncol=2,
+            )
+            self._dinh_dang_chu_giai(chu_giai)
+
+            return self._luu_hinh(fig, duong_dan_ra)
 
     def ve_ty_le_ksi_theo_loai_duong(
         self,
@@ -633,61 +808,69 @@ class BoVeBieuDoKSI:
             )
         )
 
-        chieu_cao_hinh = max(5.2, 1.8 + 0.65 * len(bang_xoay.index))
-        fig = Figure(figsize=(9.5, chieu_cao_hinh))
-        ax = fig.subplots()
-        vi_tri = np.arange(len(bang_xoay.index), dtype=float)
-        chieu_cao = 0.36
-        gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
-        gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
-        so_dong_ngay = bang_so_dong[nhan_ngay].to_numpy(dtype=float)
-        so_dong_dem = bang_so_dong[nhan_dem].to_numpy(dtype=float)
+        nhan_ngay_ht = _nhan_hien_thi(nhan_ngay)
+        nhan_dem_ht = _nhan_hien_thi(nhan_dem)
+        chieu_cao_hinh = max(5.4, 1.8 + 0.68 * len(bang_xoay.index))
+        with mpl.rc_context(_cau_hinh_font()):
+            fig = Figure(figsize=(10.5, chieu_cao_hinh))
+            ax = fig.subplots()
+            vi_tri = np.arange(len(bang_xoay.index), dtype=float)
+            chieu_cao = 0.36
+            gia_tri_ngay = bang_xoay[nhan_ngay].to_numpy(dtype=float)
+            gia_tri_dem = bang_xoay[nhan_dem].to_numpy(dtype=float)
+            so_dong_ngay = bang_so_dong[nhan_ngay].to_numpy(dtype=float)
+            so_dong_dem = bang_so_dong[nhan_dem].to_numpy(dtype=float)
 
-        cot_ngay = ax.barh(
-            vi_tri - chieu_cao / 2.0,
-            np.nan_to_num(gia_tri_ngay, nan=0.0),
-            height=chieu_cao,
-            color=MAU_NGAY,
-            edgecolor=MAU_VIEN_COT,
-            linewidth=0.5,
-            label=nhan_ngay,
-        )
-        cot_dem = ax.barh(
-            vi_tri + chieu_cao / 2.0,
-            np.nan_to_num(gia_tri_dem, nan=0.0),
-            height=chieu_cao,
-            color=MAU_DEM,
-            edgecolor=MAU_VIEN_COT,
-            linewidth=0.5,
-            label=nhan_dem,
-        )
-        self._gan_nhan_cot(
-            ax, cot_ngay, gia_tri_ngay, so_dong_ngay, cot_doc=False
-        )
-        self._gan_nhan_cot(
-            ax, cot_dem, gia_tri_dem, so_dong_dem, cot_doc=False
-        )
+            cot_ngay = ax.barh(
+                vi_tri - chieu_cao / 2.0,
+                np.nan_to_num(gia_tri_ngay, nan=0.0),
+                height=chieu_cao,
+                color=MAU_NGAY,
+                edgecolor=MAU_VIEN_COT,
+                linewidth=0.5,
+                label=nhan_ngay_ht,
+            )
+            cot_dem = ax.barh(
+                vi_tri + chieu_cao / 2.0,
+                np.nan_to_num(gia_tri_dem, nan=0.0),
+                height=chieu_cao,
+                color=MAU_DEM,
+                edgecolor=MAU_VIEN_COT,
+                linewidth=0.5,
+                label=nhan_dem_ht,
+            )
+            self._gan_nhan_cot(
+                ax, cot_ngay, gia_tri_ngay, so_dong_ngay, cot_doc=False
+            )
+            self._gan_nhan_cot(
+                ax, cot_dem, gia_tri_dem, so_dong_dem, cot_doc=False
+            )
 
-        x_max = self._gioi_han_truc_ty_le(
-            np.concatenate([gia_tri_ngay, gia_tri_dem])
-        )
-        ax.set_title(
-            "Ty le tai nan KSI cua tai xe o to con theo loai duong "
-            f"({nhan_ngay} vs {nhan_dem})",
-            fontsize=11.5,
-            pad=12,
-        )
-        ax.set_xlabel("Ty le KSI (%)")
-        ax.set_ylabel("Loai duong")
-        ax.set_yticks(vi_tri)
-        ax.set_yticklabels([str(ten) for ten in bang_xoay.index])
-        ax.invert_yaxis()
-        ax.set_xlim(0.0, x_max)
-        ax.grid(axis="x", linestyle="--", alpha=0.35)
-        ax.set_axisbelow(True)
-        ax.legend(title="Thoi diem")
+            x_max = self._gioi_han_truc_ty_le(
+                np.concatenate([gia_tri_ngay, gia_tri_dem]),
+                he_so_dem=1.28,
+            )
+            self._dinh_dang_tieu_de_va_truc(
+                ax,
+                tieu_de=(
+                    "Tỷ lệ tai nạn KSI của tài xế ô tô con theo loại đường "
+                    f"({nhan_ngay_ht} vs {nhan_dem_ht})"
+                ),
+                nhan_x="Tỷ lệ KSI (%)",
+                nhan_y="Loại đường",
+            )
+            ax.set_yticks(vi_tri)
+            ax.set_yticklabels(
+                [_nhan_hien_thi(str(ten)) for ten in bang_xoay.index]
+            )
+            ax.invert_yaxis()
+            ax.set_xlim(0.0, x_max)
+            ax.grid(axis="x", linestyle="--", alpha=0.35)
+            ax.set_axisbelow(True)
+            chu_giai = ax.legend(title="Thời điểm", loc="upper right")
+            self._dinh_dang_chu_giai(chu_giai)
 
-        return self._luu_hinh(fig, duong_dan_ra)
+            return self._luu_hinh(fig, duong_dan_ra)
 
     def ve_heatmap_chenh_lech_ksi(
         self,
@@ -732,78 +915,121 @@ class BoVeBieuDoKSI:
             .astype("float64")
         )
         ma_tran = bang_dem - bang_ngay
-
-        fig = Figure(figsize=(8.6, 5.8))
-        ax = fig.subplots()
-        mang_gia_tri = ma_tran.to_numpy(dtype=float)
-        co_du_lieu = bool(np.isfinite(mang_gia_tri).any())
-        nhan_thanh_mau = (
-            f"Chenh lech ty le KSI: {nhan_dem} - {nhan_ngay} (diem %)"
+        ma_tran_hien_thi = ma_tran.rename(
+            index=_nhan_hien_thi,
+            columns=_nhan_hien_thi,
         )
+        nhan_ngay_ht = _nhan_hien_thi(nhan_ngay)
+        nhan_dem_ht = _nhan_hien_thi(nhan_dem)
 
-        if co_du_lieu:
-            bien = max(float(np.nanmax(np.abs(mang_gia_tri))), 0.5)
-            sns.heatmap(
-                ma_tran,
-                ax=ax,
-                cmap=BANG_MAU_HEATMAP,
-                vmin=-bien,
-                vmax=bien,
-                annot=True,
-                fmt="+.2f",
-                linewidths=0.6,
-                linecolor="#E2E8F0",
-                mask=ma_tran.isna(),
-                cbar_kws={"label": nhan_thanh_mau},
+        with mpl.rc_context(_cau_hinh_font()):
+            fig = Figure(figsize=(9.2, 6.0))
+            ax = fig.subplots()
+            mang_gia_tri = ma_tran.to_numpy(dtype=float)
+            co_du_lieu = bool(np.isfinite(mang_gia_tri).any())
+            nhan_thanh_mau = (
+                f"Chênh lệch tỷ lệ KSI: {nhan_dem_ht} - "
+                f"{nhan_ngay_ht} (điểm %)"
             )
-        else:
-            self._logger.warning("Khong du cap du lieu ngay/dem cho heatmap.")
-            sns.heatmap(
-                ma_tran.fillna(0.0),
-                ax=ax,
-                cmap=BANG_MAU_HEATMAP,
-                vmin=-1.0,
-                vmax=1.0,
-                annot=False,
-                linewidths=0.6,
-                linecolor="#E2E8F0",
-                mask=ma_tran.isna(),
-                cbar_kws={"label": nhan_thanh_mau},
+
+            if co_du_lieu:
+                bien = max(float(np.nanmax(np.abs(mang_gia_tri))), 0.5)
+                sns.heatmap(
+                    ma_tran_hien_thi,
+                    ax=ax,
+                    cmap=BANG_MAU_HEATMAP,
+                    vmin=-bien,
+                    vmax=bien,
+                    annot=True,
+                    fmt="+.2f",
+                    annot_kws={
+                        "fontfamily": _chon_font_chu(
+                            "Be Vietnam Pro SemiBold"
+                        ),
+                        "fontweight": "normal",
+                        "fontsize": 10.5,
+                    },
+                    linewidths=0.6,
+                    linecolor="#E2E8F0",
+                    mask=ma_tran_hien_thi.isna(),
+                    cbar_kws={"label": nhan_thanh_mau},
+                )
+            else:
+                self._logger.warning(
+                    "Khong du cap du lieu ngay/dem cho heatmap."
+                )
+                sns.heatmap(
+                    ma_tran_hien_thi.fillna(0.0),
+                    ax=ax,
+                    cmap=BANG_MAU_HEATMAP,
+                    vmin=-1.0,
+                    vmax=1.0,
+                    annot=False,
+                    linewidths=0.6,
+                    linecolor="#E2E8F0",
+                    mask=ma_tran_hien_thi.isna(),
+                    cbar_kws={"label": nhan_thanh_mau},
+                )
+                ax.text(
+                    0.5,
+                    0.5,
+                    f"Không đủ cặp dữ liệu {nhan_dem_ht} và {nhan_ngay_ht}",
+                    transform=ax.transAxes,
+                    ha="center",
+                    va="center",
+                    fontsize=10.0,
+                    fontfamily=_chon_font_chu("Be Vietnam Pro"),
+                )
+
+            if ax.collections and ax.collections[0].colorbar is not None:
+                thanh_mau = ax.collections[0].colorbar
+                thanh_mau.set_label(
+                    nhan_thanh_mau,
+                    fontfamily=_chon_font_chu("Be Vietnam Pro SemiBold"),
+                    fontweight="normal",
+                    fontsize=10.0,
+                    labelpad=10,
+                )
+                thanh_mau.ax.tick_params(labelsize=10.0)
+
+            self._dinh_dang_tieu_de_va_truc(
+                ax,
+                tieu_de=(
+                    f"Chênh lệch tỷ lệ KSI ({nhan_dem_ht} - {nhan_ngay_ht}) "
+                    "theo nhóm tuổi và loại đường chính"
+                ),
+                nhan_x="Loại đường chính",
+                nhan_y="Nhóm tuổi tài xế (tuổi)",
             )
-            ax.text(
+            ax.tick_params(axis="x", rotation=10, labelsize=10.0)
+            ax.tick_params(axis="y", rotation=0, labelsize=10.0)
+
+            fig.text(
                 0.5,
-                0.5,
-                f"Khong du cap du lieu {nhan_dem} va {nhan_ngay}",
-                transform=ax.transAxes,
+                0.015,
+                f"Chú thích: Giá trị dương (+) nghĩa là {nhan_dem_ht} cao hơn "
+                f"{nhan_ngay_ht} (điểm %); thang màu đối xứng quanh 0.",
                 ha="center",
-                va="center",
-                fontsize=10,
+                fontfamily=_chon_font_chu("Be Vietnam Pro"),
+                fontstyle="italic",
+                fontsize=9.0,
+                color="#475569",
+            )
+            return self._luu_hinh(
+                fig,
+                duong_dan_ra,
+                vung_bo_cuc=(0.0, 0.045, 1.0, 1.0),
             )
 
-        ax.set_title(
-            f"Chenh lech ty le KSI ({nhan_dem} - {nhan_ngay}) "
-            "theo nhom tuoi va loai duong chinh",
-            fontsize=11.2,
-            pad=12,
-        )
-        ax.set_xlabel("Loai duong chinh")
-        ax.set_ylabel("Nhom tuoi tai xe (tuoi)")
-        ax.tick_params(axis="x", rotation=10)
-        ax.tick_params(axis="y", rotation=0)
-
-        fig.text(
-            0.5,
-            0.015,
-            f"Chu thich: Gia tri duong (+) nghia la {nhan_dem} cao hon "
-            f"{nhan_ngay} (diem %); thang mau doi xung quanh 0.",
-            ha="center",
-            fontsize=8.5,
-        )
-        return self._luu_hinh(
-            fig,
-            duong_dan_ra,
-            vung_bo_cuc=(0.0, 0.045, 1.0, 1.0),
-        )
+    def _dinh_dang_duong_dan_log(self, duong_dan: Path) -> str:
+        """Tra ve duong dan tuong doi theo thu muc goc, hoac ten tep."""
+        try:
+            tuong_doi = duong_dan.resolve().relative_to(
+                self._cau_hinh.thu_muc_goc.resolve()
+            )
+            return tuong_doi.as_posix()
+        except ValueError:
+            return duong_dan.name or "."
 
     def ve_tat_ca(
         self,
@@ -834,7 +1060,7 @@ class BoVeBieuDoKSI:
         self._logger.info(
             "Bat dau ve 3 bieu do bang %r vao '%s' voi %d dong du lieu.",
             self,
-            thu_muc_dich,
+            self._dinh_dang_duong_dan_log(thu_muc_dich),
             len(df),
         )
 
@@ -855,7 +1081,9 @@ class BoVeBieuDoKSI:
         self._logger.info(
             "Da xuat xong %d bieu do: %s",
             len(danh_sach_tep),
-            ", ".join(str(tep) for tep in danh_sach_tep),
+            ", ".join(
+                self._dinh_dang_duong_dan_log(tep) for tep in danh_sach_tep
+            ),
         )
         return danh_sach_tep
 
