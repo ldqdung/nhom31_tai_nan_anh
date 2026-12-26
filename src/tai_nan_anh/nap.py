@@ -113,7 +113,11 @@ class BoNapCsv(BoNapDuLieu):
             LoiDuAnError: khi tep khong ton tai, thieu cot,
             khong doc duoc hoac khong co ban ghi.
         """
-        logger.info("Bat dau nap du lieu tu %r", self)
+        logger.info(
+            "Bat dau nap du lieu tu %s (%s)",
+            self.duong_dan.name,
+            type(self).__name__,
+        )
 
         self.kiem_tra_ton_tai()
 
@@ -150,7 +154,7 @@ class BoNapCsv(BoNapDuLieu):
             "Da nap %d dong, %d cot tu %s",
             len(bang),
             len(bang.columns),
-            self.duong_dan,
+            self.duong_dan.name,
         )
 
         return bang
@@ -196,7 +200,11 @@ class BoNapExcel(BoNapDuLieu):
             LoiDuAnError: khi tep khong ton tai, khong doc duoc,
             thieu cot bat buoc hoac khong co ban ghi.
         """
-        logger.info("Bat dau nap du lieu tu %r", self)
+        logger.info(
+            "Bat dau nap du lieu tu %s (%s)",
+            self.duong_dan.name,
+            type(self).__name__,
+        )
 
         self.kiem_tra_ton_tai()
 
@@ -226,7 +234,7 @@ class BoNapExcel(BoNapDuLieu):
         logger.info(
             "Da nap %d dong, %d cot tu sheet '%s' trong tep %s",
             len(bang), len(bang.columns),
-            self.ten_sheet, self.duong_dan,
+            self.ten_sheet, self.duong_dan.name,
         )
 
         return bang
@@ -346,8 +354,8 @@ def _tim_csv(
 
     logger.info(
         "Nhan dien theo cot: Vehicle=%s, Collision=%s",
-        ung_vien_xe[0],
-        ung_vien_vu[0],
+        ung_vien_xe[0].name,
+        ung_vien_vu[0].name,
     )
 
     return ung_vien_xe[0], ung_vien_vu[0]
