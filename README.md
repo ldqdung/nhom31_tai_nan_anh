@@ -13,9 +13,9 @@ Dữ liệu công khai từ **Bộ Giao thông Vận tải Vương quốc Anh (D
 
 | Tệp dữ liệu | Đường dẫn trong dự án | Định dạng | Dung lượng | Quy mô / Vai trò |
 | :--- | :--- | :---: | :---: | :--- |
-| Dữ liệu vụ tai nạn (5 năm gần nhất) | `data/raw/collision-last-5-years.csv` | CSV | 93,14 MB | 513.801 dòng (nạp 16 cột) — thông tin thời gian, ánh sáng, loại đường, mức độ |
-| Dữ liệu phương tiện (5 năm gần nhất) | `data/raw/vehicle-last-5-years.csv` | CSV | 98,86 MB | 937.265 dòng (nạp 6 cột) — loại xe, tuổi và giới tính tài xế |
-| Bảng tra cứu mã STATS19 (2025) | `data/external/data-guide-2025.xlsx` | XLSX | 0,08 MB | Trang tính `2024_code_list` — bảng đối chiếu mã số danh mục |
+| Dữ liệu vụ tai nạn (5 năm gần nhất) | `data/raw/collision-last-5-years.csv` | CSV | 93,14 MiB | 513.801 dòng (nạp 16 cột) — thông tin thời gian, ánh sáng, loại đường, mức độ |
+| Dữ liệu phương tiện (5 năm gần nhất) | `data/raw/vehicle-last-5-years.csv` | CSV | 98,86 MiB | 937.265 dòng (nạp 6 cột) — loại xe, tuổi và giới tính tài xế |
+| Bảng tra cứu mã STATS19 (2025) | `data/external/data-guide-2025.xlsx` | XLSX | 0,08 MiB | Trang tính `2024_code_list` — bảng đối chiếu mã số danh mục |
 
 ## Cach chay
 
@@ -53,7 +53,7 @@ Sau đó lưu đúng tên và vị trí:
 
 - Mục **Road Safety Data – Collisions (last 5 years)** → lưu tại `data/raw/collision-last-5-years.csv`
 - Mục **Road Safety Data – Vehicles (last 5 years)** → lưu tại `data/raw/vehicle-last-5-years.csv`
-- Mục **Road Safety Open Data Guide (2025)** → lưu tại `data/external/data-guide-2025.xlsx`
+- Mục **Road Safety Open Data Guide (2025)** → lưu tại `data/external/data-guide-2025.xlsx` *(dùng để tra cứu bảng mã STATS19 trong notebook khảo sát và kiểm thử `BoNapExcel`; lệnh `chay.py --giai-doan tat-ca` chỉ đọc trực tiếp hai tệp CSV)*
 
 ### 3. Chạy bộ kiểm thử tự động
 
@@ -158,7 +158,7 @@ nhom31_tai_nan_anh/
   - Chênh lệch (Đêm − Ngày): **`+3,72` điểm phần trăm**
 - **Theo 5 nhóm tuổi (`ket_qua/bang/ksi_theo_nhom_tuoi.csv`):**
 
-| Nhóm tuổi | Số xe ban ngày | Số xe ban đêm | KSI ban ngày (%) | KSI ban đêm (%) | Chênh lệch Đêm − Ngày (điểm %) |
+| Nhóm tuổi | Số lượt ô tô con ban ngày | Số lượt ô tô con ban đêm | KSI ban ngày (%) | KSI ban đêm (%) | Chênh lệch Đêm − Ngày (điểm %) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `17-24` | 50.516 | 33.271 | 20,71 | 26,83 | **+6,12** |
 | `25-34` | 84.326 | 38.576 | 19,06 | 23,35 | +4,30 |
