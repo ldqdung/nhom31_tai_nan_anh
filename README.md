@@ -29,6 +29,8 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+*(Nếu PowerShell chặn chạy script kích hoạt `.venv`, chạy trước `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.)*
+
 Trên **Linux / macOS (Bash)**:
 
 ```bash
@@ -42,7 +44,12 @@ pip install -r requirements.txt
 Truy cập trang phát hành chính thức của Bộ Giao thông Vận tải Vương quốc Anh (DfT) tại:
 [https://www.gov.uk/government/statistical-data-sets/road-safety-open-data](https://www.gov.uk/government/statistical-data-sets/road-safety-open-data)
 
-Tải 3 tệp dữ liệu giai đoạn 5 năm gần nhất và bảng tra cứu mã, sau đó đặt đúng tên vào các thư mục sau (không chỉnh sửa nội dung tệp trong `data/raw/`):
+Tải 3 tệp (2 tệp CSV giai đoạn 5 năm gần nhất và 1 bảng tra cứu mã). Vì `.gitignore` loại bỏ thư mục `data/`, cần tạo sẵn hai thư mục đích trước khi đặt tệp (không chỉnh sửa nội dung tệp trong `data/raw/`):
+
+- Windows (PowerShell): `mkdir data\raw, data\external`
+- Linux / macOS (Bash): `mkdir -p data/raw data/external`
+
+Sau đó lưu đúng tên và vị trí:
 
 - Mục **Road Safety Data – Collisions (last 5 years)** → lưu tại `data/raw/collision-last-5-years.csv`
 - Mục **Road Safety Data – Vehicles (last 5 years)** → lưu tại `data/raw/vehicle-last-5-years.csv`
@@ -74,6 +81,7 @@ python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml
 
 ```text
 nhom31_tai_nan_anh/
+├── .gitignore                      # Loai tru data/, .venv/, ket_qua/ va tep tam
 ├── cau_hinh.yaml                   # Tham so va duong dan toan du an
 ├── chay.py                         # CLI dieu phoi 4 giai doan, xuat tom_tat.json
 ├── PHAN_CONG.md                    # Bang phan cong va thong ke commit 4 thanh vien
@@ -100,7 +108,7 @@ nhom31_tai_nan_anh/
 │       ├── nap.py                  # Lop va ham nap du lieu
 │       ├── lam_sach.py             # Lop va ham lam sach du lieu
 │       ├── phan_tich.py            # Lop va ham phan tich du lieu
-│       └── bieu_do.py              # Lop va ham ve 3 bieu do (150 dpi, Agg)
+│       └── bieu_do.py              # Lop va ham ve 3 bieu do (150 dpi)
 ├── tai_lieu/
 │   ├── tu_dien_du_lieu.md          # Tu dien 21 bien goc va 6 bien dan xuat
 │   ├── BAO_CAO.pdf                 # Bao cao do an cua nhom
@@ -125,7 +133,7 @@ nhom31_tai_nan_anh/
 | `BoNapExcel` | `src/tai_nan_anh/nap.py` | Kế thừa `BoNapDuLieu` để đọc bảng tra cứu mã danh mục từ trang tính quy định trong tệp Excel. |
 | `BoGhepDuLieu` | `src/tai_nan_anh/nap.py` | Hợp thành hai bộ nạp dữ liệu để nạp, ghép bảng phương tiện với bảng vụ tai nạn theo khóa `collision_index` và kiểm tra khóa không khớp. |
 | `BoLamSachDuLieu` | `src/tai_nan_anh/lam_sach.py` | Hợp thành `CauHinhDuAn` để chuẩn hóa mã khuyết `-1`, khử trùng 2 tầng, lọc phạm vi tài xế ô tô con, tạo 6 cột chuẩn hóa và thống kê 4 chỉ số khuyết tật. |
-| `ThamSoPhanTich` | `src/tai_nan_anh/phan_tich.py` | Đóng gói và kiểm định toàn bộ tham số mục `phan_tich` từ `CauHinhDuAn` (tên cột, nhãn ngày/đêm, ngưỡng tối thiểu 30 dòng, danh sách loại đường loại trừ). |
+| `ThamSoPhanTich` | `src/tai_nan_anh/phan_tich.py` | Đóng gói và kiểm định toàn bộ tham số mục `phan_tich` từ `CauHinhDuAn` (tên cột, nhãn ngày/đêm, ngưỡng cỡ mẫu tối thiểu, danh sách loại đường loại trừ). |
 | `BoPhanTichKSI` | `src/tai_nan_anh/phan_tich.py` | Hợp thành `ThamSoPhanTich` để tổng hợp số lượng, tỷ lệ KSI ngày/đêm, chênh lệch điểm phần trăm và trả về từ điển 13 khóa trả lời câu hỏi phân tích. |
 | `XuatBangKetQua` | `src/tai_nan_anh/phan_tich.py` | Hợp thành `BoPhanTichKSI` để ghi hai bảng kết quả phân tích ra tệp CSV mã hóa UTF-8 trong `ket_qua/bang/`. |
 | `BoVeBieuDoKSI` | `src/tai_nan_anh/bieu_do.py` | Hợp thành `CauHinhDuAn` để vẽ và xuất ba biểu đồ PNG độ phân giải 150 dpi vào `ket_qua/hinh/`. |
@@ -134,11 +142,12 @@ nhom31_tai_nan_anh/
 
 | Khuyết tật gặp phải | Cách xử lý | Lý do chọn cách đó |
 | :--- | :--- | :--- |
-| **Giá trị thiếu:** Mã khuyết `-1` (hoặc `"-1"`, chuỗi rỗng) xuất hiện trên các cột phân loại và tuổi. | Chỉ chuyển `-1` sang `NaN` trên đúng 11 cột khai báo trong `lam_sach.cot_ma_khuyet`; giữ nguyên giá trị âm của `longitude` và `latitude`. | Nhiều vùng tại Vương quốc Anh nằm phía Tây kinh tuyến gốc nên `longitude` âm là tọa độ hợp lệ; nếu đổi `-1` trên toàn bảng sẽ phá hỏng tọa độ địa lý, còn nếu không quy đổi `-1` sang `NaN` trên 11 cột này thì giá trị thiếu sẽ bị nhầm thành dữ liệu hợp lệ và làm sai lệch kết quả thống kê. |
-| **Bản ghi trùng:** Xuất hiện các mã vụ (`collision_index`) khác nhau nhưng trùng đồng thời ngày, giờ, tọa độ (`longitude`, `latitude`) và đơn vị cảnh sát (`police_force`). | Khử trùng 2 tầng:<br>- Tầng 1: loại trùng toàn dòng và trùng `(collision_index, vehicle_reference)` khi đủ cả 2 khóa.<br>- Tầng 2: loại vụ trùng theo 5 cột `cot_trung` (chỉ xét vụ đủ cả 5 cột, giữ mã vụ nhỏ nhất). | Nếu chỉ dùng `drop_duplicates()` toàn dòng sẽ bỏ sót `7` bản ghi trùng sự kiện vì khác mã `collision_index`. Ở Tầng 1, việc chỉ khử trùng theo `(collision_index, vehicle_reference)` khi đủ cả 2 khóa giúp tránh gộp nhầm các xe khác nhau trong cùng một vụ cùng bị thiếu mã xe. Ở Tầng 2, việc chỉ so sánh các vụ đủ cả 5 cột `cot_trung` giúp tránh xóa oan hai vụ tai nạn khác nhau cùng khuyết tọa độ GPS. |
-| **Kiểu dữ liệu sai:** Cột `date` (`dd/mm/yyyy`) và `time` (`HH:MM`) ở kiểu chuỗi trên toàn bộ `937.265` dòng (`1.874.530` ô sai kiểu); rủi ro số thực ở cột mã/tuổi. | Ép `date` sang `datetime` (`dayfirst=True`), tách giờ nguyên `0–23` từ `time`, và kiểm tra hữu hạn không có phần thập phân (`so % 1 == 0`) cho 5 cột mã/tuổi cốt lõi. | Tránh cắt cụt ngầm giá trị thập phân bất thường và đảm bảo trích xuất ngày/giờ chuẩn; nếu ép thẳng `astype("int64")` sẽ phát sinh lỗi với `NaN` hoặc làm tròn sai. |
-| **Danh mục chưa chuẩn hóa:** Mã số rời rạc ở thời điểm, loại đường, nhóm tuổi và mức độ nghiêm trọng. | Ánh xạ từ `cau_hinh.yaml` tạo 6 cột chuẩn hóa (`ngay_tai_nan`, `gio_tai_nan`, `thoi_diem`, `loai_duong`, `nhom_tuoi` dùng `pd.cut(..., include_lowest=True)`, `la_ksi`). | Tách biệt dữ liệu gốc và biến dẫn xuất, không gán cứng ngưỡng trong mã nguồn và đảm bảo biên tuổi `17` luôn rơi đúng nhóm `17-24` mà không bị thành `NaN`. |
-| Phương tiện ngoài ô tô con, tuổi tài xế thiếu hoặc `< 17`, ánh sáng ngoài mã hợp lệ. | Lọc giữ `vehicle_type == 9`, `age_of_driver >= 17`, `light_conditions` thuộc `{1, 4, 5, 6, 7}`, `road_type` thuộc `{1, 2, 3, 6, 7, 9}`, `collision_severity` thuộc `{1, 2, 3}`. | Bám đúng đối tượng nghiên cứu (tài xế ô tô con đủ tuổi lái xe hợp pháp tại Anh); loại bỏ dòng thiếu tuổi thay vì điền trung vị/trung bình vì điền bù `107.741` dòng sẽ dồn mẫu không rõ tuổi vào nhóm `35-49` và làm lệch chênh lệch KSI theo tuổi. |
+| **Khóa ghép giữa hai nguồn dữ liệu:** Bảng phương tiện (`937.265` dòng) và bảng vụ tai nạn (`513.801` dòng) nối theo `collision_index` theo quan hệ nhiều–một. | Kiểm tra tính duy nhất khóa ở bảng vụ tai nạn, đối chiếu khóa không khớp và ghép `inner join` (`many_to_one`); kết quả khớp `513.801/513.801` mã vụ (`0` khóa không khớp, `0` dòng bị mất, giữ nguyên `937.265` dòng). | Ngăn ngừa nhân bản dòng ngoài ý muốn hoặc mất quan sát âm thầm khi ghép hai nguồn; mọi khóa lệch (nếu phát sinh trên dữ liệu mới) đều được ghi cảnh báo rõ vào nhật ký. |
+| **Giá trị thiếu:** Mã khuyết `-1` (hoặc `"-1"`, chuỗi rỗng) xuất hiện trên các cột phân loại và tuổi. | Chỉ chuyển `-1` sang `NaN` trên đúng 11 cột khai báo trong `lam_sach.cot_ma_khuyet`, giữ nguyên giá trị âm của `longitude` và `latitude` (`gia_tri_thieu = 683.916` ô trên toàn bảng ghép trước khi lọc). | Nhiều vùng tại Vương quốc Anh nằm phía Tây kinh tuyến gốc nên `longitude` âm là tọa độ hợp lệ; nếu đổi `-1` trên toàn bảng sẽ phá hỏng tọa độ địa lý, còn nếu không quy đổi `-1` sang `NaN` trên 11 cột này thì giá trị thiếu sẽ bị nhầm thành dữ liệu hợp lệ và làm sai lệch kết quả thống kê. |
+| **Bản ghi trùng:** Xuất hiện các mã vụ (`collision_index`) khác nhau nhưng trùng đồng thời ngày, giờ, tọa độ (`longitude`, `latitude`) và đơn vị cảnh sát (`police_force`). | Khử trùng 2 tầng (`ban_ghi_trung = 7` dòng):<br>- Tầng 1: loại trùng toàn dòng và trùng `(collision_index, vehicle_reference)` khi đủ cả 2 khóa (loại `0` dòng).<br>- Tầng 2: loại vụ trùng theo 5 cột `cot_trung`, chỉ xét vụ đủ cả 5 cột và giữ mã vụ nhỏ nhất (loại `7` dòng). | Nếu chỉ dùng `drop_duplicates()` toàn dòng sẽ bỏ sót `7` bản ghi trùng sự kiện vì khác mã `collision_index`. Ở Tầng 1, việc chỉ khử trùng theo `(collision_index, vehicle_reference)` khi đủ cả 2 khóa giúp tránh gộp nhầm các xe khác nhau trong cùng một vụ cùng bị thiếu mã xe. Ở Tầng 2, việc chỉ so sánh các vụ đủ cả 5 cột `cot_trung` giúp tránh xóa oan hai vụ tai nạn khác nhau cùng khuyết tọa độ GPS. |
+| **Kiểu dữ liệu sai:** Cột `date` (`dd/mm/yyyy`) và `time` (`HH:MM`) ở kiểu chuỗi trên toàn bộ `937.265` dòng; rủi ro số thực ở cột mã/tuổi. | Ép `date` sang `datetime` theo định dạng `%d/%m/%Y`, tách giờ nguyên `0–23` từ `time` (`%H:%M`), và kiểm tra hữu hạn không có phần thập phân (`so % 1 == 0`) cho 5 cột mã/tuổi cốt lõi (`kieu_sai = 1.874.530` ô từ 2 cột chuỗi `date`, `time`). | Tránh cắt cụt ngầm giá trị thập phân bất thường và đảm bảo trích xuất ngày/giờ chuẩn; nếu ép thẳng `astype("int64")` sẽ phát sinh lỗi với `NaN` hoặc làm tròn sai. |
+| **Danh mục chưa chuẩn hóa:** Mã số rời rạc ở thời điểm, loại đường, nhóm tuổi và mức độ nghiêm trọng. | Ánh xạ từ `cau_hinh.yaml` tạo 6 cột chuẩn hóa (`ngay_tai_nan`, `gio_tai_nan`, `thoi_diem`, `loai_duong`, `nhom_tuoi` dùng `pd.cut(..., include_lowest=True)`, `la_ksi`), tạo `danh_muc_chuan_hoa = 1.589.694` ô trên 3 cột danh mục đầu ra (`3 × 529.898`). | Tách biệt dữ liệu gốc và biến dẫn xuất, không gán cứng ngưỡng trong mã nguồn và đảm bảo biên tuổi `17` luôn rơi đúng nhóm `17-24` mà không bị thành `NaN`. |
+| Phương tiện ngoài ô tô con, tuổi tài xế thiếu hoặc ngoài miền `[17, 120]`, ánh sáng ngoài mã hợp lệ. | Lọc giữ `vehicle_type == 9`, `17 <= age_of_driver <= 120` (nguyên), `light_conditions` thuộc `{1, 4, 5, 6, 7}`, `road_type` thuộc `{1, 2, 3, 6, 7, 9}`, `collision_severity` thuộc `{1, 2, 3}` (loại `299.584` dòng không phải ô tô con, `107.741` dòng tuổi thiếu/ngoài miền và `35` dòng ánh sáng không hợp lệ). | Bám đúng đối tượng nghiên cứu (tài xế ô tô con đủ tuổi lái xe hợp pháp tại Anh); loại bỏ dòng thiếu tuổi thay vì điền trung vị hay trung bình vì bước lọc tuổi loại `107.741` dòng (tuổi thiếu hoặc ngoài miền `[17, 120]`, gồm `480` dòng tuổi 1–16) — việc điền bù sẽ dồn lượng lớn quan sát không rõ tuổi vào một nhóm tuổi trung gian và làm lệch chênh lệch KSI theo tuổi. |
 | Nhãn loại đường không xác định. | Giữ nguyên trong `du_lieu_sach.csv`; chỉ loại trừ ở bước phân tích và vẽ biểu đồ theo loại đường qua cấu hình `phan_tich.loai_duong_loai_tru`. | Bảo toàn tối đa cỡ mẫu khi tính tỷ lệ KSI toàn cục và theo 5 nhóm tuổi, đồng thời tránh làm nhiễu so sánh giữa 5 loại đường xác định; nếu xóa cứng ngay ở bước làm sạch sẽ mất oan `6.245` quan sát hợp lệ cho phần phân tích theo nhóm tuổi. |
 
 ## Ket qua chinh
@@ -168,10 +177,10 @@ nhom31_tai_nan_anh/
 | `65+` | +3,91 | +1,80 | +0,84 | +4,66 | **-1,68** |
 
 - **Kết luận trả lời câu hỏi phân tích:**
-  - **Chênh lệch Đêm − Ngày theo nhóm tuổi:** Trên toàn tập `529.898` quan sát sạch, tỷ lệ KSI ban đêm (`24,97%`) cao hơn ban ngày (`21,25%`) là **`+3,72` điểm %**. Chênh lệch dương ở cả 5 nhóm tuổi và **giảm dần theo độ tuổi**: cao nhất ở tài xế trẻ `17-24` (**`+6,12` điểm %**) và thấp nhất ở nhóm `65+` (**`+1,78` điểm %**).
-  - **Khác biệt giữa các loại đường:** Mức tăng KSI vào ban đêm thể hiện rõ nhất trên các tuyến lưu thông tốc độ cao như **Đường đôi** và **Đường hai chiều đơn** — đạt đỉnh ở tổ hợp **`17-24 | Duong doi`** (**`+7,45` điểm %**) và `17-24 | Duong hai chieu don` (`+6,25` điểm %). Ngược lại, tại các khu vực giao cắt buộc giảm tốc như **Vòng xuyến** và **Đường một chiều**, mức chênh lệch thấp hơn rõ rệt và thậm chí âm ở **`65+ | Vong xuyen`** (**`-1,68` điểm %**) hay `25-34 | Duong mot chieu` (`-0,25` điểm %).
+  - **Chênh lệch Đêm − Ngày theo nhóm tuổi:** Trên toàn tập `529.898` quan sát sạch, tỷ lệ KSI ban đêm (`24,97%`) cao hơn ban ngày (`21,25%`) là **`+3,72` điểm %**. Chênh lệch dương ở cả 5 nhóm tuổi và **giảm dần theo độ tuổi**: cao nhất ở nhóm `17-24` (**`+6,12` điểm %**) và thấp nhất ở nhóm `65+` (**`+1,78` điểm %**).
+  - **Khác biệt giữa các loại đường:** Mức chênh lệch Đêm − Ngày dương ở cả 5 nhóm tuổi trên **Đường đôi** (`+3,91` đến **`+7,45`** điểm %), **Đường hai chiều đơn** (`+1,80` đến `+6,25` điểm %) và **Đường dẫn** (`+0,84` đến `+5,08` điểm %), đạt mức cao nhất tại tổ hợp **`17-24 | Duong doi`** (**`+7,45` điểm %**). Trên **Vòng xuyến**, chênh lệch giảm dần từ `+3,65` (`17-24`) xuống âm ở **`65+ | Vong xuyen`** (**`-1,68` điểm %**). Riêng **Đường một chiều** biến động không đều giữa các nhóm tuổi (âm nhẹ `-0,25` ở `25-34` nhưng đạt `+4,66` ở `65+`, ô có cỡ mẫu ban đêm nhỏ chỉ `113` lượt).
 
-  &rArr; **Kết luận:** Rủi ro tăng thêm khi lái xe ban đêm không phân bố đồng đều mà **tập trung mạnh nhất ở nhóm tài xế trẻ (`17-24`) trên các tuyến đường tốc độ cao**.
+  &rArr; **Nhận xét chung:** Dữ liệu quan sát cho thấy chênh lệch tỷ lệ KSI giữa ban đêm và ban ngày phân bố không đồng đều theo nhóm tuổi và loại đường, cao nhất ở nhóm `17-24` trên Đường đôi và Đường hai chiều đơn.
 
 - **Các tệp kết quả được sinh tự động:**
   - Bảng số liệu: `ket_qua/bang/ksi_theo_nhom_tuoi.csv`, `ket_qua/bang/ksi_theo_tuoi_va_loai_duong.csv`
@@ -180,5 +189,5 @@ nhom31_tai_nan_anh/
 
 ## Moi truong
 
-- **Hệ điều hành kiểm thử:** Windows 11 (NT 10.0)
-- **Phiên bản Python:** `3.14.7`, `3.13.14`, `3.15.0`
+- **Hệ điều hành đã chạy thử:** Windows 11
+- **Phiên bản Python:** `3.14.7`, `3.15.0`, `3.12.4`, `3.13.14`
