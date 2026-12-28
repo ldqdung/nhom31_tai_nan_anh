@@ -1,6 +1,8 @@
 # Thu muc loai tru khoi kho Git (giu lai data/raw/ va data/external/ theo thong bao nop bai)
-data/interim/
-data/processed/
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
 .venv/
 __pycache__/
 ket_qua/
