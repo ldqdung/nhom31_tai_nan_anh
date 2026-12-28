@@ -1,5 +1,6 @@
-# Thu muc bat buoc loai theo de bai
-data/
+# Thu muc loai tru khoi kho Git (giu lai data/raw/ va data/external/ theo thong bao nop bai)
+data/interim/
+data/processed/
 .venv/
 __pycache__/
 ket_qua/
