@@ -56,21 +56,46 @@ và lưu đúng tên, đúng vị trí 3 tệp (2 tệp CSV giai đoạn 5 năm 
 pytest -q
 ```
 
+Bộ kiểm thử chạy độc lập trên dữ liệu mẫu trong `tests/du_lieu_mau/` (không đọc dữ liệu thô, không cần kết nối mạng). Kết quả mong đợi: **`103 passed`** và thoát với mã `0`.
+
 ### 4. Chạy quy trình phân tích toàn trình
 
 ```bash
 python chay.py --giai-doan tat-ca
 ```
 
-Có thể chạy từng giai đoạn độc lập hoặc truyền tệp cấu hình riêng qua `--cau-hinh`:
+*(Hoặc chỉ định rõ tệp cấu hình: `python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml`.)*
+
+**Kết quả mong đợi:** Chương trình chạy trong khoảng `25–45` giây, in lần lượt 4 dòng xác nhận rồi thoát với mã `0`:
+
+```text
+[xong] nap
+[xong] lam-sach
+[xong] phan-tich
+[xong] bieu-do
+```
+
+**Các tệp đầu ra được sinh tự động:**
+
+| Nhóm đầu ra | Đường dẫn tệp | Mô tả |
+| :--- | :--- | :--- |
+| Dữ liệu trung gian và sạch | - `data/interim/da_ghep.csv`<br>- `data/interim/thong_ke_lam_sach.json`<br>- `data/processed/du_lieu_sach.csv` | Bảng sau ghép hai nguồn CSV, thống kê 4 chỉ số làm sạch và bảng sạch `529.898` dòng (`27` cột) |
+| Hai bảng tổng hợp (CSV UTF-8) | - `ket_qua/bang/ksi_theo_nhom_tuoi.csv`<br>- `ket_qua/bang/ksi_theo_tuoi_va_loai_duong.csv` | Số lượt, tỷ lệ KSI ngày/đêm và chênh lệch điểm % theo 5 nhóm tuổi và 25 tổ hợp tuổi × loại đường |
+| Ba biểu đồ PNG (`150 dpi`) | - `ket_qua/hinh/h1_ty_le_ksi_theo_nhom_tuoi.png`<br>- `ket_qua/hinh/h2_ty_le_ksi_theo_loai_duong.png`<br>- `ket_qua/hinh/h3_heatmap_chenh_lech_ksi.png` | Biểu đồ cột theo nhóm tuổi, biểu đồ cột ngang theo loại đường và bản đồ nhiệt chênh lệch KSI |
+| Tóm tắt và nhật ký | - `ket_qua/tom_tat.json`<br>- `ket_qua/nhat_ky.log` | Tệp JSON chuẩn 13 khóa (UTF-8) và nhật ký chi tiết (tự động ghi đè mới ở mỗi lần chạy) |
+
+**Chạy riêng từng giai đoạn** *(giai đoạn sau cần tệp đầu ra của giai đoạn trước)*:
 
 ```bash
-python chay.py --giai-doan nap
-python chay.py --giai-doan lam-sach
-python chay.py --giai-doan phan-tich
-python chay.py --giai-doan bieu-do
-python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml
+python chay.py --giai-doan nap        # Đọc, ghép 2 CSV nguồn → data/interim/da_ghep.csv
+python chay.py --giai-doan lam-sach   # Đọc da_ghep.csv, khử trùng, lọc → data/processed/du_lieu_sach.csv
+python chay.py --giai-doan phan-tich  # Đọc du_lieu_sach.csv → 2 bảng CSV trong ket_qua/bang/ và tom_tat.json
+python chay.py --giai-doan bieu-do    # Đọc du_lieu_sach.csv → 3 biểu đồ PNG trong ket_qua/hinh/
 ```
+
+**Cấu hình và xử lý lỗi CLI:**
+- Mọi đường dẫn, tham số làm sạch, ngưỡng cỡ mẫu, độ phân giải `dpi` và `seed` đều nằm trong `cau_hinh.yaml`; khi cần thay đổi chỉ sửa tệp này hoặc truyền qua `--cau-hinh`.
+- Chương trình thoát mã `0` khi chạy thành công; khi gặp lỗi thiếu tệp nguồn, thiếu tệp trung gian do chạy lệch thứ tự, sai lược đồ cột hoặc sai cấu hình (`LoiDuAnError`), chương trình in gọn một dòng dạng `[loi] ...` ra `stderr` và thoát mã `1`; tham số `--giai-doan` không hợp lệ thoát mã `2`.
 
 ## Cau truc thu muc
 
