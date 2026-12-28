@@ -39,17 +39,12 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Tải và đặt dữ liệu nguồn
+### 2. Kiểm tra hoặc tải dữ liệu nguồn
 
-Truy cập trang phát hành chính thức của Bộ Giao thông Vận tải Vương quốc Anh (DfT) tại:
+Ba tệp nguồn đã được lưu sẵn trong kho Git tại `data/raw/` và `data/external/` (không chỉnh sửa nội dung tệp trong `data/raw/`). Trường hợp cần tải lại trực tiếp từ Bộ Giao thông Vận tải Vương quốc Anh (DfT), truy cập:
 [https://www.gov.uk/government/statistical-data-sets/road-safety-open-data](https://www.gov.uk/government/statistical-data-sets/road-safety-open-data)
 
-Tải 3 tệp (2 tệp CSV giai đoạn 5 năm gần nhất và 1 bảng tra cứu mã). Vì `.gitignore` loại bỏ thư mục `data/`, cần tạo sẵn hai thư mục đích trước khi đặt tệp (không chỉnh sửa nội dung tệp trong `data/raw/`):
-
-- Windows (PowerShell): `mkdir data\raw, data\external`
-- Linux / macOS (Bash): `mkdir -p data/raw data/external`
-
-Sau đó lưu đúng tên và vị trí:
+và lưu đúng tên, đúng vị trí 3 tệp (2 tệp CSV giai đoạn 5 năm gần nhất và 1 bảng tra cứu mã):
 
 - Mục **Road Safety Data – Collisions (last 5 years)** → lưu tại `data/raw/collision-last-5-years.csv`
 - Mục **Road Safety Data – Vehicles (last 5 years)** → lưu tại `data/raw/vehicle-last-5-years.csv`
@@ -81,7 +76,7 @@ python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml
 
 ```text
 nhom31_tai_nan_anh/
-├── .gitignore                      # Loai tru data/, .venv/, ket_qua/ va tep tam
+├── .gitignore                      # Loai tru interim/, processed/, .venv/, ket_qua/
 ├── cau_hinh.yaml                   # Tham so va duong dan toan du an
 ├── chay.py                         # CLI dieu phoi 4 giai doan, xuat tom_tat.json
 ├── PHAN_CONG.md                    # Bang phan cong va thong ke commit 4 thanh vien
